@@ -1,0 +1,605 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover" />
+  <title>My Calendar</title>
+  <link rel="manifest" href="./manifest.json" />
+  <meta name="theme-color" content="#ffffff" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+  <meta name="apple-mobile-web-app-title" content="My Calendar" />
+  <link rel="apple-touch-icon" href="./icons/apple-touch-icon.png" />
+  <link id="dynamicFavicon" rel="icon" type="image/png" href="./icons/icon-192.png" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Asta+Sans:wght@300;400;500;600;700&family=Jost:wght@300;400;500&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="./styles.css" />
+</head>
+<body>
+  <div id="app" class="app-shell">
+    <!-- Top Navigation Bar -->
+    <header class="top-bar">
+      <div class="top-left">
+        <button id="btnMenu" class="icon-btn" aria-label="메뉴" title="메뉴">
+          <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
+            <line x1="3" y1="6" x2="21" y2="6"></line>
+            <line x1="3" y1="12" x2="17" y2="12"></line>
+            <line x1="3" y1="18" x2="13" y2="18"></line>
+          </svg>
+        </button>
+        <button id="btnHeaderDate" class="header-date-btn" title="날짜 이동">
+          <span id="headerMonth" class="header-month">4월</span>
+          <span id="headerYear" class="header-year">2024</span>
+        </button>
+      </div>
+
+      <div class="top-right">
+        <!-- Monthly Density Selector (Monthly View에서만 표시) -->
+        <div id="monthlyDensityGroup" class="density-group hidden" role="group" aria-label="월간 표시 개수">
+          <button class="density-btn" data-mode="0">0개</button>
+          <button class="density-btn" data-mode="3">3개</button>
+          <button class="density-btn" data-mode="all">모두</button>
+        </div>
+
+        <!-- View Quick Toggle -->
+        <button id="btnToggleView" class="view-pill-btn hidden" title="일간/월간 전환">월간</button>
+
+        <!-- Today Button (Across 스타일: 오늘 일자 + 밑줄) -->
+        <button id="btnToday" class="today-btn" title="오늘로 이동">
+          <span id="todayNum">1</span>
+        </button>
+      </div>
+    </header>
+
+    <!-- Main Content Area -->
+    <main class="main-area">
+      <!-- ==================== DAILY VIEW ==================== -->
+      <section id="dailyView" class="view-section">
+        <!-- Daily Date Header -->
+        <div class="daily-header">
+          <button id="btnPrevDay" class="nav-chevron" aria-label="이전 날">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="15 18 9 12 15 6"></polyline></svg>
+          </button>
+          <div class="daily-title-wrap" id="dailyDateTitle">
+            <span id="dailyDayNum" class="daily-day-num">01</span>
+            <span id="dailyWeekday" class="daily-weekday">월요일</span>
+          </div>
+          <button id="btnNextDay" class="nav-chevron" aria-label="다음 날">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="9 18 15 12 9 6"></polyline></svg>
+          </button>
+        </div>
+
+        <!-- All-Day Section (종일 일정 + 시간 미지정 할일) -->
+        <div id="dailyAllDayWrap" class="allday-wrap"></div>
+
+        <!-- Timeline Scroll Area -->
+        <div id="timelineScroll" class="timeline-scroll">
+          <div id="timelineGrid" class="timeline-grid">
+            <!-- JS가 0시~24시 시간축 + 이벤트/할일 레이어를 렌더링 -->
+          </div>
+        </div>
+      </section>
+
+      <!-- ==================== MONTHLY VIEW ==================== -->
+      <section id="monthlyView" class="view-section hidden">
+        <div class="monthly-nav-strip">
+          <div class="weekday-header">
+            <span>월</span><span>화</span><span>수</span><span>목</span><span>금</span><span class="sat">토</span><span class="sun">일</span>
+          </div>
+        </div>
+
+        <div id="monthlyGridScroll" class="monthly-grid-scroll">
+          <div id="monthlyGrid" class="monthly-grid"></div>
+        </div>
+      </section>
+
+      <!-- ==================== YEARLY VIEW (연간 일정표) ==================== -->
+      <section id="yearlyView" class="view-section hidden">
+        <div class="sub-toolbar">
+          <div class="year-nav">
+            <button id="btnPrevYear" class="nav-chevron" aria-label="이전 연도">
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="15 18 9 12 15 6"></polyline></svg>
+            </button>
+            <span id="yearlyTitle" class="year-nav-title">2026</span>
+            <button id="btnNextYear" class="nav-chevron" aria-label="다음 연도">
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="9 18 15 12 9 6"></polyline></svg>
+            </button>
+          </div>
+          <div class="sub-toolbar-right">
+            <button id="btnToggleYearlyPlans" class="icon-pill-toggle active" aria-label="연간 계획 표시" title="연간 계획 표시/숨기기">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
+                <line x1="8" y1="6" x2="21" y2="6"></line>
+                <line x1="8" y1="12" x2="21" y2="12"></line>
+                <line x1="8" y1="18" x2="21" y2="18"></line>
+                <line x1="3" y1="6" x2="3.01" y2="6"></line>
+                <line x1="3" y1="12" x2="3.01" y2="12"></line>
+                <line x1="3" y1="18" x2="3.01" y2="18"></line>
+              </svg>
+            </button>
+            <button id="btnToggleCycleOverlay" class="icon-pill-toggle active" aria-label="주기 표시" title="주기 표시/숨기기">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M12 2.69l5.66 5.66a8 8 0 1 1-11.31 0z"></path>
+              </svg>
+            </button>
+            <button id="btnAddYearlyPlan" class="pill-action">+ 계획 추가</button>
+          </div>
+        </div>
+
+        <div id="yearlyScroll" class="yearly-scroll">
+          <div id="yearlyGrid" class="yearly-grid"></div>
+        </div>
+      </section>
+
+      <!-- ==================== CYCLE VIEW (생리주기 기록) ==================== -->
+      <section id="cycleView" class="view-section hidden">
+        <div class="cycle-scroll">
+          <div id="cycleSummaryCard" class="cycle-summary-card"></div>
+
+          <div class="cycle-stats-grid">
+            <div class="cycle-stat-box">
+              <div class="cycle-stat-label">평균 주기 간격</div>
+              <div id="statAvgCycle" class="cycle-stat-value">-</div>
+            </div>
+            <div class="cycle-stat-box">
+              <div class="cycle-stat-label">평균 생리 기간</div>
+              <div id="statAvgDuration" class="cycle-stat-value">-</div>
+            </div>
+          </div>
+
+          <div class="cycle-list-header">
+            <span class="cycle-list-title">기록 내역</span>
+            <button id="btnAddCycle" class="pill-action">+ 새 주기 기록</button>
+          </div>
+
+          <div id="cycleHistoryList" class="cycle-history-list"></div>
+        </div>
+      </section>
+    </main>
+
+    <!-- Bottom 4-View Navigation Bar -->
+    <nav class="view-tab-bar" role="tablist" aria-label="화면 전환">
+      <button class="view-tab active" data-view="daily">일간</button>
+      <button class="view-tab" data-view="monthly">월간</button>
+      <button class="view-tab" data-view="yearly">연간</button>
+      <button class="view-tab icon-tab" data-view="cycle" aria-label="주기 기록" title="주기 기록">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M12 2.69l5.66 5.66a8 8 0 1 1-11.31 0z"></path>
+        </svg>
+      </button>
+    </nav>
+
+    <!-- Floating Add Button -->
+    <button id="btnFabAdd" class="fab-add" aria-label="일정/할일 추가" title="일정 또는 할일 추가">
+      <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round">
+        <line x1="12" y1="5" x2="12" y2="19"></line>
+        <line x1="5" y1="12" x2="19" y2="12"></line>
+      </svg>
+    </button>
+
+    <!-- Sync Status Toast -->
+    <div id="toast" class="toast hidden"></div>
+
+    <!-- Loading Overlay -->
+    <div id="loadingOverlay" class="loading-overlay">
+      <div class="spinner"></div>
+      <div class="loading-text">캘린더 불러오는 중...</div>
+    </div>
+  </div>
+
+  <!-- ==================== SIDE DRAWER ==================== -->
+  <div id="drawerBackdrop" class="backdrop hidden"></div>
+  <aside id="sideDrawer" class="side-drawer">
+    <div class="drawer-header">
+      <span class="drawer-title">My Calendar</span>
+      <button id="btnCloseDrawer" class="icon-btn" aria-label="닫기">✕</button>
+    </div>
+
+    <div class="drawer-section">
+      <div class="drawer-label">보기 모드</div>
+      <button class="drawer-item" data-action="view-daily">일간</button>
+      <button class="drawer-item" data-action="view-monthly">월간</button>
+      <button class="drawer-item" data-action="view-yearly">연간</button>
+      <button class="drawer-item" data-action="view-cycle">Cycle</button>
+    </div>
+
+    <div class="drawer-section">
+      <div class="drawer-label">분류 필터</div>
+      <div id="drawerFilterList" class="drawer-filter-list"></div>
+    </div>
+
+    <div class="drawer-section">
+      <div class="drawer-label">설정 및 관리</div>
+      <label class="filter-check-row" style="padding: 8px 6px;">
+        <input type="checkbox" id="chkDarkMode" />
+        <span>다크 모드</span>
+      </label>
+      <label class="filter-check-row" style="padding: 8px 6px;">
+        <input type="checkbox" id="chkShowEarlyHours" />
+        <span>새벽 시간(0~6시) 표시</span>
+      </label>
+      <button class="drawer-item" data-action="open-settings">🎨 분류 · 색상 · 텔레그램 알림 설정</button>
+      <button class="drawer-item" data-action="refresh-data">🔄 시트 데이터 새로고침</button>
+    </div>
+  </aside>
+
+  <!-- ==================== ITEM EDIT / DETAIL MODAL (이미지 6 스타일) ==================== -->
+  <div id="itemModalBackdrop" class="modal-backdrop hidden">
+    <div class="modal-sheet" role="dialog" aria-modal="true">
+      <div class="modal-top-bar">
+        <button id="btnCloseItemModal" class="icon-btn" aria-label="닫기">
+          <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><line x1="18" y1="6" x2="6" y2="18"></line><line x1="6" y1="6" x2="18" y2="18"></line></svg>
+        </button>
+
+        <div class="type-segment" id="typeSegment">
+          <button type="button" class="seg-btn active" data-type="event">일정</button>
+          <button type="button" class="seg-btn" data-type="task">할일</button>
+        </div>
+
+        <button id="btnSaveItem" class="modal-save-btn">저장</button>
+      </div>
+
+      <div class="modal-body">
+        <!-- Title Row -->
+        <div class="modal-title-row">
+          <button type="button" id="modalTaskCheck" class="concentric-btn lg hidden" aria-label="완료 토글"></button>
+          <span id="modalEventDot" class="modal-event-dot"></span>
+          <input type="text" id="inputTitle" class="modal-title-input" placeholder="제목 입력" autocomplete="off" />
+        </div>
+
+        <!-- Completed Timestamp Row (할일 완료 시 이미지 6처럼 표시) -->
+        <div id="rowCompletedAt" class="form-row hidden">
+          <span class="form-label">완료</span>
+          <span id="textCompletedAt" class="form-value muted"></span>
+        </div>
+
+        <!-- All Day Row -->
+        <div id="rowAllDay" class="form-row">
+          <span class="form-label" id="labelAllDay">종일</span>
+          <label class="ios-switch">
+            <input type="checkbox" id="inputAllDay" />
+            <span class="ios-slider"></span>
+          </label>
+        </div>
+
+        <!-- Date Row -->
+        <div class="form-row">
+          <span class="form-label">날짜</span>
+          <div class="form-inline-inputs">
+            <input type="date" id="inputDate" class="clean-input" />
+            <span id="endDateSep" class="hidden">~</span>
+            <input type="date" id="inputEndDate" class="clean-input hidden" />
+          </div>
+        </div>
+
+        <!-- Time Row -->
+        <div id="rowTime" class="form-row">
+          <span class="form-label">시간</span>
+          <div class="form-inline-inputs">
+            <input type="time" id="inputStartTime" class="clean-input" step="300" />
+            <span id="endTimeSep">–</span>
+            <input type="time" id="inputEndTime" class="clean-input" step="300" />
+            <span id="durationBadge" class="duration-badge"></span>
+          </div>
+        </div>
+
+        <!-- Notification Row (이미지 6 스타일: 시각 + 스위치) -->
+        <div class="form-row">
+          <span class="form-label">알림</span>
+          <div class="form-inline-inputs">
+            <input type="time" id="inputNotifyTime" class="clean-input notify-time-input" step="300" />
+            <label class="ios-switch">
+              <input type="checkbox" id="inputNotifyEnabled" />
+              <span class="ios-slider"></span>
+            </label>
+          </div>
+        </div>
+
+        <!-- Recurrence Row (반복 일정/할일) -->
+        <div class="form-row">
+          <span class="form-label">반복</span>
+          <div class="form-inline-inputs">
+            <select id="inputRecurrenceQuick" class="clean-select">
+              <option value="none">반복 안 함</option>
+              <option value="daily">매일</option>
+              <option value="weekly">매주</option>
+              <option value="monthly">매월</option>
+              <option value="yearly">매년</option>
+              <option value="custom">맞춤 설정...</option>
+            </select>
+            <button type="button" id="btnEditRecurrence" class="rec-edit-chip hidden" title="반복 규칙 수정">상세</button>
+          </div>
+        </div>
+        <div id="recurrenceSummaryRow" class="rec-summary-bar hidden">
+          <span id="recurrenceSummaryText"></span>
+          <button type="button" id="btnOpenCustomRec" class="rec-change-btn">수정</button>
+        </div>
+
+        <div class="modal-divider"></div>
+
+        <!-- Category Row (이미지 6: 리마인더 리스트 / 일정 분류) -->
+        <div class="form-row">
+          <span class="form-label" id="labelCategory">일정 분류</span>
+          <div class="category-select-wrap">
+            <span id="categoryColorPreview" class="cat-bar-preview"></span>
+            <select id="inputCategory" class="clean-select"></select>
+          </div>
+        </div>
+
+        <!-- Memo Row -->
+        <div class="form-row col">
+          <span class="form-label">메모</span>
+          <textarea id="inputMemo" class="clean-textarea" rows="3" placeholder="메모 입력 (선택)"></textarea>
+        </div>
+
+        <!-- Delete Button (이미지 6 하단 삭제 버튼) -->
+        <button type="button" id="btnDeleteItem" class="btn-delete-full hidden">삭제</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== CUSTOM RECURRENCE MODAL ==================== -->
+  <div id="recModalBackdrop" class="modal-backdrop hidden" style="z-index: 95;">
+    <div class="rec-dialog" role="dialog" aria-modal="true">
+      <h2 class="rec-dialog-title">맞춤 반복</h2>
+
+      <!-- Repeat every -->
+      <div class="rec-section">
+        <div class="rec-inline-row">
+          <span class="rec-label">반복 주기</span>
+          <input type="number" id="recInterval" class="rec-num-input" min="1" max="99" value="1" />
+          <select id="recFreq" class="rec-select">
+            <option value="daily">일마다</option>
+            <option value="weekly" selected>주마다</option>
+            <option value="monthly">개월마다</option>
+            <option value="yearly">년마다</option>
+          </select>
+        </div>
+      </div>
+
+      <!-- Repeat on (주간 선택 시 월~일) -->
+      <div id="recWeekdaysSection" class="rec-section">
+        <div class="rec-label" style="margin-bottom: 10px;">반복 요일</div>
+        <div class="rec-weekdays" id="recWeekdays">
+          <button type="button" class="rec-day-chip" data-dow="1">월</button>
+          <button type="button" class="rec-day-chip" data-dow="2">화</button>
+          <button type="button" class="rec-day-chip" data-dow="3">수</button>
+          <button type="button" class="rec-day-chip" data-dow="4">목</button>
+          <button type="button" class="rec-day-chip" data-dow="5">금</button>
+          <button type="button" class="rec-day-chip" data-dow="6">토</button>
+          <button type="button" class="rec-day-chip" data-dow="0">일</button>
+        </div>
+      </div>
+
+      <!-- Ends -->
+      <div class="rec-section">
+        <div class="rec-label" style="margin-bottom: 10px;">종료</div>
+        <div class="rec-ends-list">
+          <label class="rec-radio-row">
+            <input type="radio" name="recEndType" value="never" checked />
+            <span>없음</span>
+          </label>
+
+          <label class="rec-radio-row">
+            <input type="radio" name="recEndType" value="on" />
+            <span>날짜</span>
+            <input type="date" id="recEndDate" class="rec-field-input" disabled />
+          </label>
+
+          <label class="rec-radio-row">
+            <input type="radio" name="recEndType" value="after" />
+            <span>횟수</span>
+            <div class="rec-after-wrap">
+              <input type="number" id="recCount" class="rec-num-input sm" min="1" max="999" value="10" disabled />
+              <span class="rec-unit">회 반복 후</span>
+            </div>
+          </label>
+        </div>
+      </div>
+
+      <div class="rec-footer">
+        <button type="button" id="btnRecCancel" class="rec-btn-cancel">취소</button>
+        <button type="button" id="btnRecDone" class="rec-btn-done">완료</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== RECURRENCE SCOPE MODAL (반복 수정/삭제 범위 선택) ==================== -->
+  <div id="recScopeModalBackdrop" class="modal-backdrop hidden" style="z-index: 98;">
+    <div class="rec-dialog scope-dialog" role="dialog" aria-modal="true">
+      <h2 id="recScopeTitle" class="rec-dialog-title">반복 항목 수정</h2>
+      <p id="recScopeDesc" class="scope-desc">변경 사항을 적용할 범위를 선택해주세요.</p>
+      <div class="scope-btn-list">
+        <button type="button" id="btnScopeThis" class="scope-option-btn">
+          <span class="scope-opt-title">이 항목만</span>
+          <span class="scope-opt-sub">선택한 날짜의 항목만 별개로 적용</span>
+        </button>
+        <button type="button" id="btnScopeFollowing" class="scope-option-btn">
+          <span class="scope-opt-title">이 항목 및 이후 모든 항목</span>
+          <span class="scope-opt-sub">이 날짜부터 이후 반복 항목에 일괄 적용</span>
+        </button>
+        <button type="button" id="btnScopeAll" class="scope-option-btn">
+          <span class="scope-opt-title">모든 반복 항목</span>
+          <span class="scope-opt-sub">이전 항목을 포함한 전체 반복에 적용</span>
+        </button>
+      </div>
+      <div class="rec-footer" style="margin-top: 14px;">
+        <button type="button" id="btnScopeCancel" class="rec-btn-cancel">취소</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== DATE JUMP MODAL ==================== -->
+  <div id="jumpDateBackdrop" class="modal-backdrop hidden" style="z-index: 95;">
+    <div class="rec-dialog" role="dialog" aria-modal="true" style="max-width: 310px;">
+      <h2 class="rec-dialog-title" style="font-size: 16px; margin-bottom: 14px;">날짜 이동</h2>
+      <div class="rec-section" style="margin-bottom: 14px;">
+        <input type="date" id="inputJumpDate" class="text-box" style="width: 100%; height: 40px;" />
+      </div>
+      <div class="rec-footer" style="margin-top: 8px;">
+        <button type="button" id="btnJumpToday" class="rec-btn-cancel" style="margin-right: auto; padding-left: 0;">오늘</button>
+        <button type="button" id="btnJumpCancel" class="rec-btn-cancel">취소</button>
+        <button type="button" id="btnJumpGo" class="rec-btn-done">이동</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== YEARLY PLAN MODAL ==================== -->
+  <div id="yearlyModalBackdrop" class="modal-backdrop hidden">
+    <div class="modal-sheet" role="dialog" aria-modal="true">
+      <div class="modal-top-bar">
+        <button id="btnCloseYearlyModal" class="icon-btn" aria-label="닫기">
+          <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><line x1="18" y1="6" x2="6" y2="18"></line><line x1="6" y1="6" x2="18" y2="18"></line></svg>
+        </button>
+        <span class="modal-header-title">연간 계획</span>
+        <button id="btnSaveYearlyPlan" class="modal-save-btn">저장</button>
+      </div>
+      <div class="modal-body">
+        <div class="modal-title-row">
+          <span id="yearlyColorDot" class="modal-event-dot" style="background:#EBF1E7;border:1px solid #BCCFC9;"></span>
+          <input type="text" id="inputYearlyTitle" class="modal-title-input" placeholder="연간 계획 제목 (예: 추석 연휴, 시험일)" autocomplete="off" />
+        </div>
+        <div class="form-row">
+          <span class="form-label">기간</span>
+          <div class="form-inline-inputs">
+            <input type="date" id="inputYearlyStart" class="clean-input" />
+            <span>~</span>
+            <input type="date" id="inputYearlyEnd" class="clean-input" />
+          </div>
+        </div>
+        <div class="form-row col">
+          <span class="form-label">강조 색상</span>
+          <div id="yearlyColorSwatches" class="color-swatch-row"></div>
+        </div>
+        <div class="form-row col">
+          <span class="form-label">메모</span>
+          <textarea id="inputYearlyMemo" class="clean-textarea" rows="2" placeholder="메모 (선택)"></textarea>
+        </div>
+        <button type="button" id="btnDeleteYearlyPlan" class="btn-delete-full hidden">삭제</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== CYCLE RECORD MODAL ==================== -->
+  <div id="cycleModalBackdrop" class="modal-backdrop hidden">
+    <div class="modal-sheet" role="dialog" aria-modal="true">
+      <div class="modal-top-bar">
+        <button id="btnCloseCycleModal" class="icon-btn" aria-label="닫기">
+          <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><line x1="18" y1="6" x2="6" y2="18"></line><line x1="6" y1="6" x2="18" y2="18"></line></svg>
+        </button>
+        <span class="modal-header-title">Cycle 기록</span>
+        <button id="btnSaveCycle" class="modal-save-btn">저장</button>
+      </div>
+      <div class="modal-body">
+        <div class="form-row">
+          <span class="form-label">시작일</span>
+          <input type="date" id="inputCycleStart" class="clean-input" />
+        </div>
+        <div class="form-row">
+          <span class="form-label">종료일 (진행 중이면 비움)</span>
+          <div class="form-inline-inputs">
+            <input type="date" id="inputCycleEnd" class="clean-input" />
+            <button type="button" id="btnClearCycleEnd" class="rec-edit-chip">비우기</button>
+          </div>
+        </div>
+        <div class="form-row col">
+          <span class="form-label">비고 / 증상 메모</span>
+          <textarea id="inputCycleMemo" class="clean-textarea" rows="2" placeholder="예: 컨디션, 증상 등"></textarea>
+        </div>
+        <button type="button" id="btnDeleteCycle" class="btn-delete-full hidden">삭제</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== SETTINGS MODAL ==================== -->
+  <div id="settingsModalBackdrop" class="modal-backdrop hidden">
+    <div class="modal-sheet tall" role="dialog" aria-modal="true">
+      <div class="modal-top-bar">
+        <button id="btnCloseSettings" class="icon-btn" aria-label="닫기">
+          <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><line x1="18" y1="6" x2="6" y2="18"></line><line x1="6" y1="6" x2="18" y2="18"></line></svg>
+        </button>
+        <span class="modal-header-title">설정</span>
+        <button id="btnSaveSettings" class="modal-save-btn">저장</button>
+      </div>
+
+      <div class="modal-body">
+        <!-- Event Categories -->
+        <div class="settings-group">
+          <h3 class="settings-title">일정 분류 (9개) · 시간/종일 색상</h3>
+          <p class="settings-desc">각 분류별로 시간 일정 색상(좌측 선)과 종일/채우기 색상을 지정할 수 있습니다.</p>
+          <div class="cat-header-row">
+            <span>분류명</span>
+            <span>시간색</span>
+            <span>종일색</span>
+          </div>
+          <div id="settingsEventCats" class="settings-cat-list"></div>
+        </div>
+
+        <div class="modal-divider"></div>
+
+        <!-- Task Categories -->
+        <div class="settings-group">
+          <h3 class="settings-title">할일 분류 (5개)</h3>
+          <div id="settingsTaskCats" class="settings-cat-list"></div>
+        </div>
+
+        <div class="modal-divider"></div>
+
+        <!-- Telegram Notification Config -->
+        <div class="settings-group">
+          <h3 class="settings-title">텔레그램 알림 설정</h3>
+          <p class="settings-desc">BotFather에서 발급받은 토큰과 본인 Chat ID를 입력하면 알림이 켜진 일정/할일을 텔레그램으로 보내드립니다.</p>
+
+          <div class="tg-field">
+            <label for="inputTgToken">Bot Token</label>
+            <input type="text" id="inputTgToken" class="text-box" placeholder="예: 123456789:ABCdefGHI..." autocomplete="off" />
+          </div>
+          <div class="tg-field">
+            <label for="inputTgChatId">Chat ID</label>
+            <input type="text" id="inputTgChatId" class="text-box" placeholder="예: 987654321" autocomplete="off" />
+          </div>
+
+          <div class="tg-actions">
+            <button type="button" id="btnSaveTg" class="btn-secondary">텔레그램 정보 저장</button>
+            <button type="button" id="btnTestTg" class="btn-secondary">테스트 알림 보내기</button>
+          </div>
+
+          <div class="form-row tg-trigger-row">
+            <div>
+              <div class="form-label">자동 알림 체크 (1분 간격)</div>
+              <div id="tgTriggerStatus" class="settings-desc" style="margin:2px 0 0;">비활성화됨</div>
+            </div>
+            <label class="ios-switch">
+              <input type="checkbox" id="inputTgTrigger" />
+              <span class="ios-slider"></span>
+            </label>
+          </div>
+        </div>
+        <div class="modal-divider"></div>
+
+        <!-- PWA Google Sheets API Connection -->
+        <div class="settings-group" id="pwaServerSettingsGroup">
+          <h3 class="settings-title">구글 시트 서버 연동 (PWA)</h3>
+          <p class="settings-desc">Google Apps Script 웹앱 배포 주소(<code>/exec</code>)와 비밀번호를 한 번만 입력하면 이 기기에서 앱을 켤 때 즉시 열리고 자동 동기화됩니다.</p>
+
+          <div class="tg-field">
+            <label for="inputGasApiUrl">GAS 웹앱 URL</label>
+            <input type="url" id="inputGasApiUrl" class="text-box" placeholder="https://script.google.com/macros/s/.../exec" autocomplete="off" />
+          </div>
+          <div class="tg-field">
+            <label for="inputGasApiSecret">접속 비밀번호 (Code.gs의 API_SECRET)</label>
+            <input type="password" id="inputGasApiSecret" class="text-box" placeholder="설정한 비밀번호 (없으면 비움)" autocomplete="off" />
+          </div>
+
+          <div class="tg-actions">
+            <button type="button" id="btnSaveGasApi" class="btn-secondary">연동 저장 및 동기화</button>
+          </div>
+          <div id="gasApiStatus" class="settings-desc" style="margin-top:6px;"></div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script src="./app.js"></script>
+</body>
+</html>
