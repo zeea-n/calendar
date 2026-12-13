@@ -273,12 +273,24 @@
         </div>
 
         <!-- Time Row -->
-        <div id="rowTime" class="form-row">
+        <div id="rowTime" class="form-row form-row-time">
           <span class="form-label">시간</span>
-          <div class="form-inline-inputs">
-            <input type="time" id="inputStartTime" class="clean-input" step="300" />
-            <span id="endTimeSep">–</span>
-            <input type="time" id="inputEndTime" class="clean-input" step="300" />
+          <div class="time-pair-line">
+            <div class="time-num-group" id="startTimeGroup" data-target="inputStartTime">
+              <input type="text" class="time-num-h" inputmode="numeric" pattern="[0-9]*" maxlength="2" placeholder="09" aria-label="시작 시" />
+              <span class="time-colon">:</span>
+              <input type="text" class="time-num-m" inputmode="numeric" pattern="[0-9]*" maxlength="2" placeholder="00" aria-label="시작 분" />
+              <button type="button" class="time-ampm-btn" data-ampm="AM" aria-label="시작 오전/오후">오전</button>
+              <input type="hidden" id="inputStartTime" value="09:00" />
+            </div>
+            <span id="endTimeSep" class="time-range-sep">–</span>
+            <div class="time-num-group" id="endTimeGroup" data-target="inputEndTime">
+              <input type="text" class="time-num-h" inputmode="numeric" pattern="[0-9]*" maxlength="2" placeholder="10" aria-label="종료 시" />
+              <span class="time-colon">:</span>
+              <input type="text" class="time-num-m" inputmode="numeric" pattern="[0-9]*" maxlength="2" placeholder="00" aria-label="종료 분" />
+              <button type="button" class="time-ampm-btn" data-ampm="AM" aria-label="종료 오전/오후">오전</button>
+              <input type="hidden" id="inputEndTime" value="10:00" />
+            </div>
             <span id="durationBadge" class="duration-badge"></span>
           </div>
         </div>
@@ -287,7 +299,13 @@
         <div class="form-row">
           <span class="form-label">알림</span>
           <div class="form-inline-inputs">
-            <input type="time" id="inputNotifyTime" class="clean-input notify-time-input" step="300" />
+            <div class="time-num-group" id="notifyTimeGroup" data-target="inputNotifyTime">
+              <input type="text" class="time-num-h" inputmode="numeric" pattern="[0-9]*" maxlength="2" placeholder="08" aria-label="알림 시" />
+              <span class="time-colon">:</span>
+              <input type="text" class="time-num-m" inputmode="numeric" pattern="[0-9]*" maxlength="2" placeholder="50" aria-label="알림 분" />
+              <button type="button" class="time-ampm-btn" data-ampm="AM" aria-label="알림 오전/오후">오전</button>
+              <input type="hidden" id="inputNotifyTime" value="08:50" />
+            </div>
             <label class="ios-switch">
               <input type="checkbox" id="inputNotifyEnabled" />
               <span class="ios-slider"></span>

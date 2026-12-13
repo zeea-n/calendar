@@ -1891,6 +1891,130 @@
   /* ==================== ITEM MODAL (이미지 6) ==================== */
   let notifyTimeManuallyEdited = false;
 
+  function getDefaultTaskCategoryId() {
+    const list = state.settings.taskCategories || [];
+    const todo = list.find(c => c.id === 'tk5') || list.find(c => /^to\s*do$/i.test((c.name || '').trim()));
+    return (todo || list[0] || { id: 'tk5' }).id;
+  }
+
+  /* Numeric [HH] : [MM] [AM/PM] Time Input Helpers */
+  function setTimeGroupValue(groupId, hhmm) {
+    const group = $(groupId);
+    if (!group) return;
+    const hInput = group.querySelector('.time-num-h');
+    const mInput = group.querySelector('.time-num-m');
+    const ampmBtn = group.querySelector('.time-ampm-btn');
+    const hidden = $(group.dataset.target);
+    group.classList.remove('is-invalid');
+
+    const mins = timeToMins(hhmm);
+    if (mins === null) {
+      hInput.value = '';
+      mInput.value = '';
+      ampmBtn.dataset.ampm = 'AM';
+      ampmBtn.textContent = '오전';
+      if (hidden) hidden.value = '';
+      return;
+    }
+    const h24 = Math.floor(mins / 60);
+    const m = mins % 60;
+    const ampm = h24 >= 12 ? 'PM' : 'AM';
+    const h12 = h24 % 12 === 0 ? 12 : h24 % 12;
+    hInput.value = pad2(h12);
+    mInput.value = pad2(m);
+    ampmBtn.dataset.ampm = ampm;
+    ampmBtn.textContent = ampm === 'PM' ? '오후' : '오전';
+    if (hidden) hidden.value = `${pad2(h24)}:${pad2(m)}`;
+  }
+
+  function readTimeGroup(groupId, normalizeUI = false) {
+    const group = $(groupId);
+    if (!group) return { valid: false, value: '', error: '시간 입력 오류' };
+    const hInput = group.querySelector('.time-num-h');
+    const mInput = group.querySelector('.time-num-m');
+    const ampmBtn = group.querySelector('.time-ampm-btn');
+    const hidden = $(group.dataset.target);
+
+    const rawH = hInput.value.trim();
+    const rawM = mInput.value.trim();
+    if (!rawH && !rawM) {
+      if (hidden) hidden.value = '';
+      group.classList.remove('is-invalid');
+      return { valid: false, empty: true, value: '', error: '시간을 입력해주세요.' };
+    }
+    const hNum = parseInt(rawH, 10);
+    const mNum = rawM === '' ? 0 : parseInt(rawM, 10);
+    if (isNaN(hNum) || hNum < 1 || hNum > 12 || isNaN(mNum) || mNum < 0 || mNum > 59) {
+      if (normalizeUI) group.classList.add('is-invalid');
+      return { valid: false, value: '', error: '시간은 1~12시, 분은 00~59분 사이로 입력해주세요.' };
+    }
+    const ampm = ampmBtn.dataset.ampm === 'PM' ? 'PM' : 'AM';
+    let h24 = hNum % 12;
+    if (ampm === 'PM') h24 += 12;
+    const formatted = `${pad2(h24)}:${pad2(mNum)}`;
+    if (hidden) hidden.value = formatted;
+    group.classList.remove('is-invalid');
+    if (normalizeUI) {
+      hInput.value = pad2(hNum);
+      mInput.value = pad2(mNum);
+    }
+    return { valid: true, value: formatted };
+  }
+
+  function bindTimeGroup(groupId, onCommit) {
+    const group = $(groupId);
+    if (!group) return;
+    const hInput = group.querySelector('.time-num-h');
+    const mInput = group.querySelector('.time-num-m');
+    const ampmBtn = group.querySelector('.time-ampm-btn');
+
+    const selectOnFocus = (e) => {
+      try { e.target.select(); } catch (_) {}
+    };
+    hInput.addEventListener('focus', selectOnFocus);
+    mInput.addEventListener('focus', selectOnFocus);
+
+    hInput.addEventListener('input', () => {
+      const digits = hInput.value.replace(/\D/g, '').slice(0, 2);
+      hInput.value = digits;
+      group.classList.remove('is-invalid');
+      if (digits.length === 2) {
+        const hNum = parseInt(digits, 10);
+        if (hNum >= 1 && hNum <= 12) {
+          mInput.focus();
+          mInput.select();
+        }
+      }
+      if (readTimeGroup(groupId, false).valid && digits.length === 2 && mInput.value.trim().length === 2) {
+        if (onCommit) onCommit();
+      }
+    });
+
+    mInput.addEventListener('input', () => {
+      const digits = mInput.value.replace(/\D/g, '').slice(0, 2);
+      mInput.value = digits;
+      group.classList.remove('is-invalid');
+      if (digits.length === 2 && readTimeGroup(groupId, false).valid) {
+        if (onCommit) onCommit();
+      }
+    });
+
+    const handleBlur = () => {
+      const res = readTimeGroup(groupId, true);
+      if (res.valid && onCommit) onCommit();
+    };
+    hInput.addEventListener('blur', handleBlur);
+    mInput.addEventListener('blur', handleBlur);
+
+    ampmBtn.addEventListener('click', () => {
+      const next = ampmBtn.dataset.ampm === 'PM' ? 'AM' : 'PM';
+      ampmBtn.dataset.ampm = next;
+      ampmBtn.textContent = next === 'PM' ? '오후' : '오전';
+      const res = readTimeGroup(groupId, true);
+      if (res.valid && onCommit) onCommit();
+    });
+  }
+
   function openNewItemModal(preset = {}) {
     const startT = preset.startTime !== undefined ? preset.startTime : '09:00';
     const newItem = {
@@ -1903,7 +2027,7 @@
       startTime: startT,
       endTime: preset.endTime !== undefined ? preset.endTime : '10:00',
       isAllDay: !!preset.isAllDay,
-      categoryId: preset.type === 'task' ? state.settings.taskCategories[0].id : state.settings.eventCategories[0].id,
+      categoryId: preset.type === 'task' ? getDefaultTaskCategoryId() : state.settings.eventCategories[0].id,
       completed: false,
       completedAt: '',
       notifyEnabled: true,
@@ -2067,11 +2191,11 @@
     $('inputDate').value = displayDate;
     $('inputDate').dataset.prevDate = displayDate;
     $('inputEndDate').value = it._isRecurring ? displayDate : (it.endDate || displayDate);
-    $('inputStartTime').value = it.startTime || '09:00';
-    $('inputEndTime').value = it.endTime || '10:00';
+    setTimeGroupValue('startTimeGroup', it.startTime || '09:00');
+    setTimeGroupValue('endTimeGroup', it.endTime || '10:00');
 
     $('inputNotifyEnabled').checked = !!it.notifyEnabled;
-    $('inputNotifyTime').value = it.notifyTime || shiftTimeMins(it.startTime || '09:00', -10);
+    setTimeGroupValue('notifyTimeGroup', it.notifyTime || shiftTimeMins(it.startTime || '09:00', -10));
 
     // Task completion UI
     $('modalTaskCheck').classList.toggle('hidden', !isTask);
@@ -2092,7 +2216,7 @@
 
     $('rowTime').classList.toggle('hidden', !!it.isAllDay);
     $('endTimeSep').classList.toggle('hidden', isTask);
-    $('inputEndTime').classList.toggle('hidden', isTask);
+    $('endTimeGroup').classList.toggle('hidden', isTask);
     $('durationBadge').classList.toggle('hidden', isTask);
 
     syncRecurrenceUI();
@@ -2111,8 +2235,9 @@
     if (list.some(c => c.id === it.categoryId)) {
       sel.value = it.categoryId;
     } else {
-      sel.value = list[0].id;
-      it.categoryId = list[0].id;
+      const fallbackId = isTask ? getDefaultTaskCategoryId() : list[0].id;
+      sel.value = fallbackId;
+      it.categoryId = fallbackId;
     }
 
     updateCategoryColorIndicator();
@@ -2187,6 +2312,45 @@
     }
 
     const isAllDay = $('inputAllDay').checked;
+    let startTimeVal = '';
+    let endTimeVal = '';
+    let notifyTimeVal = '';
+
+    if (!isAllDay) {
+      const startRes = readTimeGroup('startTimeGroup', true);
+      if (!startRes.valid) {
+        showToast(startRes.error || '시작 시간을 확인해주세요.');
+        $('startTimeGroup').querySelector('.time-num-h').focus();
+        return;
+      }
+      startTimeVal = startRes.value;
+
+      if (it.type !== 'task') {
+        const endRes = readTimeGroup('endTimeGroup', true);
+        if (!endRes.valid) {
+          showToast(endRes.error || '종료 시간을 확인해주세요.');
+          $('endTimeGroup').querySelector('.time-num-h').focus();
+          return;
+        }
+        endTimeVal = endRes.value;
+        if (timeToMins(endTimeVal) <= timeToMins(startTimeVal)) {
+          $('endTimeGroup').classList.add('is-invalid');
+          showToast('종료 시간은 시작 시간보다 뒤여야 합니다.');
+          $('endTimeGroup').querySelector('.time-num-h').focus();
+          return;
+        }
+      }
+    }
+
+    const notifyEnabled = $('inputNotifyEnabled').checked;
+    const notifyRes = readTimeGroup('notifyTimeGroup', true);
+    if (notifyEnabled && !notifyRes.valid) {
+      showToast(notifyRes.error || '알림 시간을 확인해주세요.');
+      $('notifyTimeGroup').querySelector('.time-num-h').focus();
+      return;
+    }
+    notifyTimeVal = notifyRes.valid ? notifyRes.value : shiftTimeMins(startTimeVal || '09:00', -10);
+
     const dateVal = $('inputDate').value || state.selectedDate;
     let endDateVal = (it.type === 'task' || it.recurrence) ? dateVal : ($('inputEndDate').value || dateVal);
     if (endDateVal < dateVal) endDateVal = dateVal;
@@ -2204,14 +2368,14 @@
       memo: $('inputMemo').value.trim(),
       date: dateVal,
       endDate: endDateVal,
-      startTime: isAllDay ? '' : $('inputStartTime').value,
-      endTime: (isAllDay || it.type === 'task') ? '' : $('inputEndTime').value,
+      startTime: isAllDay ? '' : startTimeVal,
+      endTime: (isAllDay || it.type === 'task') ? '' : endTimeVal,
       isAllDay: isAllDay,
       categoryId: $('inputCategory').value,
       completed: (it.type === 'task' && !it.recurrence) ? !!it.completed : false,
       completedAt: (it.type === 'task' && !it.recurrence && it.completed) ? (it.completedAt || new Date().toISOString()) : '',
-      notifyEnabled: $('inputNotifyEnabled').checked,
-      notifyTime: $('inputNotifyTime').value || shiftTimeMins($('inputStartTime').value || '09:00', -10),
+      notifyEnabled: notifyEnabled,
+      notifyTime: notifyTimeVal,
       notified: it.notified || false,
       recurrence: it.recurrence || null,
       completedDates: completedDates,
@@ -2784,9 +2948,27 @@
     $('btnSaveItem').addEventListener('click', handleSaveItem);
     $('btnDeleteItem').addEventListener('click', handleDeleteItem);
 
+    function syncDraftFromModalInputs() {
+      const it = state.editingItem;
+      if (!it) return;
+      it.title = $('inputTitle').value;
+      it.memo = $('inputMemo').value;
+      it.isAllDay = $('inputAllDay').checked;
+      it.date = $('inputDate').value || it.date;
+      if (it.type !== 'task') it.endDate = $('inputEndDate').value || it.endDate;
+      const sRes = readTimeGroup('startTimeGroup', false);
+      if (sRes.valid) it.startTime = sRes.value;
+      const eRes = readTimeGroup('endTimeGroup', false);
+      if (eRes.valid) it.endTime = eRes.value;
+      it.notifyEnabled = $('inputNotifyEnabled').checked;
+      const nRes = readTimeGroup('notifyTimeGroup', false);
+      if (nRes.valid) it.notifyTime = nRes.value;
+    }
+
     document.querySelectorAll('#typeSegment .seg-btn').forEach(btn => {
       btn.addEventListener('click', () => {
         if (!state.editingItem) return;
+        syncDraftFromModalInputs();
         state.editingItem.type = btn.dataset.type;
         syncItemModalUI();
       });
@@ -2794,6 +2976,7 @@
 
     $('modalTaskCheck').addEventListener('click', () => {
       if (!state.editingItem) return;
+      syncDraftFromModalInputs();
       state.editingItem.completed = !state.editingItem.completed;
       state.editingItem.completedAt = state.editingItem.completed ? new Date().toISOString() : '';
       syncItemModalUI();
@@ -2801,6 +2984,7 @@
 
     $('inputAllDay').addEventListener('change', () => {
       if (!state.editingItem) return;
+      syncDraftFromModalInputs();
       state.editingItem.isAllDay = $('inputAllDay').checked;
       syncItemModalUI();
     });
@@ -2818,18 +3002,16 @@
     const markNotifyManual = () => {
       notifyTimeManuallyEdited = true;
     };
-    $('inputNotifyTime').addEventListener('input', markNotifyManual);
-    $('inputNotifyTime').addEventListener('change', markNotifyManual);
     const syncNotifyWithStartTime = () => {
+      const startRes = readTimeGroup('startTimeGroup', false);
       updateDurationBadge();
-      const startVal = $('inputStartTime').value;
-      if (startVal && !notifyTimeManuallyEdited) {
-        $('inputNotifyTime').value = shiftTimeMins(startVal, -10);
+      if (startRes.valid && !notifyTimeManuallyEdited) {
+        setTimeGroupValue('notifyTimeGroup', shiftTimeMins(startRes.value, -10));
       }
     };
-    $('inputStartTime').addEventListener('input', syncNotifyWithStartTime);
-    $('inputStartTime').addEventListener('change', syncNotifyWithStartTime);
-    $('inputEndTime').addEventListener('change', updateDurationBadge);
+    bindTimeGroup('notifyTimeGroup', markNotifyManual);
+    bindTimeGroup('startTimeGroup', syncNotifyWithStartTime);
+    bindTimeGroup('endTimeGroup', updateDurationBadge);
 
     // Recurrence Scope modal buttons
     $('btnScopeThis').addEventListener('click', () => closeRecurrenceScope('this'));
