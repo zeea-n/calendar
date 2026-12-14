@@ -1,4 +1,4 @@
-const CACHE_NAME = 'my-calendar-pwa-v4';
+const CACHE_NAME = 'my-calendar-pwa-v5';
 const APP_SHELL = [
   './',
   './index.html',
@@ -12,7 +12,7 @@ const APP_SHELL = [
 
 self.addEventListener('install', (event) => {
   event.waitUntil(
-    caches.open(CACHE_NAME).then((cache) => cache.addAll(APP_SHELL))
+    caches.open(CACHE_NAME).then((cache) => cache.addAll(APP_SHELL.map(path => new Request(path, { cache: 'reload' }))))
   );
   self.skipWaiting();
 });
@@ -39,7 +39,7 @@ self.addEventListener('fetch', (event) => {
   // 같은 출처(앱 파일)는 캐시 우선(즉시 로딩) + 백그라운드 최신화
   if (url.origin === self.location.origin) {
     event.respondWith(
-      caches.match(req).then((cached) => {
+      caches.match(req, { cacheName: CACHE_NAME }).then((cached) => {
         const fetchPromise = fetch(req)
           .then((res) => {
             if (res && res.status === 200) {
@@ -57,7 +57,7 @@ self.addEventListener('fetch', (event) => {
 
   // 웹폰트 등 외부 정적 리소스는 캐시 우선
   event.respondWith(
-    caches.match(req).then((cached) => {
+    caches.match(req, { cacheName: CACHE_NAME }).then((cached) => {
       if (cached) return cached;
       return fetch(req).then((res) => {
         if (res && res.status === 200) {

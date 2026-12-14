@@ -792,6 +792,16 @@
         }
 
         // 상단/하단 리사이즈 핸들 (시간 늘리기/줄이기)
+        // 터치가 기본 입력인 PC에서도 실제 마우스가 들어오면 핸들을 표시한다.
+        const updateMouseHover = e => {
+          card.classList.toggle('has-mouse', e.pointerType === 'mouse');
+        };
+        card.addEventListener('pointerenter', updateMouseHover);
+        card.addEventListener('pointerdown', updateMouseHover);
+        card.addEventListener('pointerleave', e => {
+          if (e.pointerType === 'mouse') card.classList.remove('has-mouse');
+        });
+
         const topHandle = document.createElement('div');
         topHandle.className = 'ev-resize-handle top';
         topHandle.title = '드래그하여 시작 시간 조절';

@@ -449,9 +449,6 @@
   /* Event Top/Bottom Resize Handles */
   .ev-resize-handle {
     position: absolute;
-    left: 2px;
-    right: 2px;
-    height: 6px;
     cursor: ns-resize;
     -webkit-user-select: none;
     user-select: none;
@@ -461,61 +458,54 @@
     align-items: center;
     justify-content: center;
   }
-  .ev-resize-handle.top {
-    top: -1px;
-  }
-  .ev-resize-handle.bottom {
-    bottom: -1px;
-  }
   .ev-resize-handle::after {
     content: '';
-    width: 24px;
-    height: 3px;
-    border-radius: 2px;
-    background: var(--ev-color, #9aa0ab);
+    border-radius: 3px;
     opacity: 0;
-    transition: opacity 0.15s ease, transform 0.15s ease;
-  }
-  .tl-event:hover .ev-resize-handle::after,
-  .tl-event.is-dragging .ev-resize-handle::after {
-    opacity: 0.75;
   }
 
-  /* 터치 기기에서는 일반 상태에서 리사이즈 핸들 비활성 (오작동 방지) */
+  /* 터치만 사용할 때에는 길게 누른 뒤 핸들을 활성화한다. */
   @media (hover: none), (pointer: coarse) {
-    .ev-resize-handle {
-      pointer-events: none;
-      opacity: 0;
-    }
+    .ev-resize-handle { pointer-events: none; opacity: 0; }
   }
 
-  /* 마우스가 연결된 터치 PC도 지원하고, 가운데 40% 이상은 이동용으로 남긴다. */
-  @media (any-pointer: fine) {
-    .ev-resize-handle {
-      pointer-events: auto;
-      opacity: 1;
-      left: 0;
-      right: 0;
-      height: min(12px, 30%);
-    }
-    .ev-resize-handle.top { top: 0; align-items: flex-start; }
-    .ev-resize-handle.bottom { bottom: 0; align-items: flex-end; }
-    .ev-resize-handle::after {
-      width: min(42px, 50%);
-      margin: 1px 0;
-      background: var(--accent);
-      transition: opacity 100ms ease, transform 100ms ease;
-    }
-    .tl-event:hover .ev-resize-handle::after { opacity: 0.45; }
-    .tl-event .ev-resize-handle:hover::after,
-    .tl-event .ev-resize-handle.is-resizing::after {
-      opacity: 1;
-      transform: scale(1.15, 1.3);
-    }
-    .tl-event.is-resize-mode .ev-resize-handle { align-items: center; }
-    body.resizing-event, body.resizing-event * { cursor: ns-resize !important; }
-    body.resizing-event .tl-event.is-dragging { transform: none; }
+  /* 블록 중앙은 이동용으로 남기고, 마우스가 들어오면 양 끝을 함께 표시한다. */
+  .tl-event.has-mouse:not(.is-resize-mode) .ev-resize-handle,
+  .tl-event .ev-resize-handle.is-resizing {
+    pointer-events: auto;
+    opacity: 1;
   }
+  @media (any-pointer: fine) {
+    .ev-resize-handle { pointer-events: auto; opacity: 1; }
+  }
+  .tl-event:not(.is-resize-mode) .ev-resize-handle {
+    left: 0;
+    right: 0;
+    height: min(12px, 30%);
+  }
+  .ev-resize-handle.top { top: 0; align-items: flex-start; }
+  .ev-resize-handle.bottom { bottom: 0; align-items: flex-end; }
+  .tl-event:not(.is-resize-mode) .ev-resize-handle::after {
+    width: min(64px, 50%);
+    height: 4px;
+    margin: 1px 0;
+    background: var(--accent);
+    box-shadow: 0 0 0 1px var(--bg);
+    transition: transform 100ms ease;
+  }
+  .tl-event.has-mouse .ev-resize-handle::after,
+  .tl-event:hover .ev-resize-handle::after,
+  .tl-event .ev-resize-handle.is-resizing::after {
+    opacity: 1;
+  }
+  .tl-event:not(.is-resize-mode) .ev-resize-handle:hover::after,
+  .tl-event:not(.is-resize-mode) .ev-resize-handle.is-resizing::after {
+    background: #2563eb;
+    transform: scale(1.18, 1.25);
+  }
+  .tl-event.is-resize-mode .ev-resize-handle { align-items: center; }
+  body.resizing-event, body.resizing-event * { cursor: ns-resize !important; }
+  body.resizing-event .tl-event.is-dragging { transform: none; }
 
   /* 2단계 길게 누르기(크기 조절 모드) 활성화 시 크고 잡기 쉬운 핸들 표시 */
   .tl-event.is-resize-mode {
