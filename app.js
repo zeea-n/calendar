@@ -264,7 +264,7 @@
 
       // 서버 미연동 시 로컬 미리보기용 Mock
       setTimeout(() => {
-        resolve(localMockHandler(fnName, args));
+        try { resolve(localMockHandler(fnName, args)); } catch (err) { reject(err); }
       }, 80);
     });
   }
@@ -977,6 +977,122 @@
     }
   }, true);
 
+  // 화면에는 서버가 확인한 목록 위에 대기 중인 변경을 순서대로 적용한다.
+  let confirmedItems = null;
+  const writes = [];
+  let tempSequence = 0;
+  let loadVersion = 0;
+  let refreshPending = false;
+  let loadingData = false;
+
+  function saveChange(item) {
+    return { fn: 'saveItem', id: item.id || 'pending_' + (++tempSequence), item, create: !item.id };
+  }
+
+  function applyChange(items, change, saved) {
+    const { fn, id, args } = change;
+    if (fn === 'deleteItem') return items.filter(x => x.id !== id);
+    const index = items.findIndex(x => x.id === id);
+    const next = items.slice();
+    if (fn === 'saveItem') {
+      const value = saved || { ...change.item, id };
+      if (index < 0) next.push(value);
+      else next[index] = value;
+      return next;
+    }
+    if (index < 0) return items;
+    const item = { ...items[index] };
+    if (fn === 'excludeOccurrence') {
+      item.excludedDates = [...new Set([...(item.excludedDates || []), args[0]])];
+    } else if (fn === 'moveItemTime') {
+      const [date, startTime, endTime, notifyTime] = args;
+      Object.assign(item, { date, startTime, endTime, notifyTime, notified: false, notifiedDates: [] });
+    } else if (fn === 'toggleTaskComplete') {
+      const [completed, completedAt, date] = args;
+      if (date) {
+        item.completedDates = { ...item.completedDates };
+        if (completed) item.completedDates[date] = completedAt;
+        else delete item.completedDates[date];
+      } else Object.assign(item, { completed, completedAt });
+    }
+    next[index] = item;
+    return next;
+  }
+
+  function renderPending() {
+    state.items = writes.reduce((items, change) => applyChange(items, change), confirmedItems);
+    renderAll();
+  }
+
+  function submitChanges(message, ...changes) {
+    if (!writes.length) {
+      confirmedItems = state.items;
+      if (loadingData) refreshPending = true;
+      loadVersion++;
+      loadingData = false;
+      setLoading(false);
+    }
+    const first = writes.length === 0;
+    const batch = { message };
+    for (const change of changes) change.batch = batch;
+    writes.push(...changes);
+    renderPending();
+    showToast('저장 중...', 60000);
+    if (first) flushChanges();
+  }
+
+  async function flushChanges() {
+    let failure = '';
+    let message;
+    while (writes.length) {
+      const change = writes[0];
+      const { fn, id, create, item, args } = change;
+      message = change.batch.message;
+      try {
+        const params = item ? [{ ...item, id: create ? '' : id }] : [id, ...(args || [])];
+        const saved = await callServer(fn, params);
+        if (saved?.ok === false) throw new Error(saved.error || '서버 요청 실패');
+        if (fn === 'saveItem' && (!saved?.id || (!create && saved.id !== id))) {
+          throw new Error('저장된 일정 ID를 확인할 수 없습니다.');
+        }
+        confirmedItems = applyChange(confirmedItems, change, saved);
+        if (create) {
+          // 생성 응답 전에 다시 편집하거나 이동한 경우에도 서버 ID로 전송한다.
+          const visible = state.items.find(x => x.id === id);
+          if (visible) visible.id = saved.id;
+          for (const pending of writes) if (pending.id === id) pending.id = saved.id;
+          if (state.editingItem?.id === id) state.editingItem.id = saved.id;
+        }
+        writes.shift();
+      } catch (err) {
+        failure = '저장 실패: ' + err.message;
+        // 반복 일정 분리 시 새 항목 생성에 실패하면 원본은 유지한다.
+        const cancelled = new Set([change.batch]);
+        if (create) {
+          for (const pending of writes) if (pending.id === id) cancelled.add(pending.batch);
+          if (state.editingItem?.id === id) state.editingItem.id = '';
+        }
+        for (let i = writes.length - 1; i >= 0; i--) {
+          if (cancelled.has(writes[i].batch)) writes.splice(i, 1);
+        }
+        refreshPending = true;
+      }
+      renderPending();
+    }
+    confirmedItems = null;
+    showToast(failure || message, failure ? 5500 : 2200);
+    if (refreshPending) {
+      refreshPending = false;
+      loadData(false, true);
+    }
+  }
+
+  window.addEventListener('beforeunload', event => {
+    if (!writes.length) return;
+    event.preventDefault();
+    event.returnValue = '';
+  });
+
   async function applyTimeChangeFromTimeline(item, newStartStr, newEndStr, actionType) {
     const master = item._master || item;
     const isEvent = master.type === 'event';
@@ -996,9 +1112,6 @@
       }
 
       if (scope === 'this') {
-        master.excludedDates = master.excludedDates || [];
-        if (!master.excludedDates.includes(occDate)) master.excludedDates.push(occDate);
-
         const singlePayload = Object.assign({}, master, {
           id: '',
           date: occDate,
@@ -1015,20 +1128,8 @@
           notifiedDates: []
         });
 
-        showToast('저장 중...');
-        Promise.all([
-          callServer('excludeOccurrence', [master.id, occDate]),
-          callServer('saveItem', [singlePayload])
-        ])
-          .then(([, savedSingle]) => {
-            state.items.push(savedSingle);
-            renderAll();
-            showToast('이 항목만 별개로 수정되었습니다.');
-          })
-          .catch(err => {
-            renderAll();
-            showToast('저장 실패: ' + err.message, 3500);
-          });
+        submitChanges('이 항목만 별개로 수정되었습니다.', saveChange(singlePayload),
+          { fn: 'excludeOccurrence', id: master.id, args: [occDate] });
         return;
       }
 
@@ -1061,48 +1162,15 @@
           notifiedDates: []
         });
 
-        showToast('저장 중...');
-        Promise.all([
-          callServer('saveItem', [updatedOldMaster]),
-          callServer('saveItem', [newSeriesPayload])
-        ])
-          .then(([savedOld, savedNew]) => {
-            const idx = state.items.findIndex(x => x.id === savedOld.id);
-            if (idx >= 0) state.items[idx] = savedOld;
-            state.items.push(savedNew);
-            renderAll();
-            showToast('이후 모든 항목에 일괄 적용되었습니다.');
-          })
-          .catch(err => {
-            renderAll();
-            showToast('저장 실패: ' + err.message, 3500);
-          });
+        submitChanges('이후 모든 항목에 일괄 적용되었습니다.',
+          saveChange(newSeriesPayload), saveChange(updatedOldMaster));
         return;
       }
-
-      // 'all' 또는 첫 번째 반복 날짜에서 'following'
-      master.startTime = newStartStr;
-      if (isEvent) master.endTime = finalEndStr;
-      master.notifyTime = newNotifyTime;
-      master.notified = false;
-      master.notifiedDates = [];
-      renderAll();
-      showToast(toastBase + ' (전체 적용)');
-
-      callServer('moveItemTime', [master.id, master.date, newStartStr, finalEndStr, newNotifyTime])
-        .catch(err => showToast('저장 실패: ' + err.message, 3500));
-      return;
     }
 
-    master.startTime = newStartStr;
-    if (isEvent) master.endTime = finalEndStr;
-    master.notifyTime = newNotifyTime;
-    master.notified = false;
-    renderAll();
-    showToast(toastBase);
-
-    callServer('moveItemTime', [master.id, master.date, newStartStr, finalEndStr, newNotifyTime])
-      .catch(err => showToast('저장 실패: ' + err.message, 3500));
+    submitChanges(toastBase + (master.recurrence ? ' (전체 적용)' : ''), {
+      fn: 'moveItemTime', id: master.id, args: [master.date, newStartStr, finalEndStr, newNotifyTime]
+    });
   }
 
   function attachResizeHandle(handleEl, cardEl, item, edge) {
@@ -1122,6 +1190,10 @@
 
     function beginResize() {
       isResizing = true;
+      if (activeMouse) {
+        document.body.classList.add('resizing-event');
+        handleEl.classList.add('is-resizing');
+      }
       state.isInteractingWithItem = true;
       cardEl.classList.add('is-dragging');
       $('timelineScroll').style.overflowY = 'hidden';
@@ -1157,6 +1229,8 @@
       isResizing = false;
       activeTouch = false;
       activeMouse = false;
+      document.body.classList.remove('resizing-event');
+      handleEl.classList.remove('is-resizing');
       state.isInteractingWithItem = false;
       $('timelineScroll').style.overflowY = '';
       cardEl.classList.remove('is-dragging');
@@ -1251,19 +1325,30 @@
       const onMouseMove = (ev) => {
         if (!activeMouse) return;
         const dy = ev.clientY - startY;
-        if (!isResizing && Math.abs(dy) > 5) beginResize();
+        if (!isResizing && Math.abs(dy) >= 3) beginResize();
         if (isResizing) applyDeltaY(dy);
       };
-      const onMouseUp = () => {
+      const finishMouse = () => {
         window.removeEventListener('mousemove', onMouseMove);
         window.removeEventListener('mouseup', onMouseUp);
-        const wasResizing = isResizing;
+        window.removeEventListener('blur', cancelMouse);
         cleanup();
+      };
+      const cancelMouse = () => {
+        finishMouse();
+        renderDailyView();
+      };
+      const onMouseUp = (ev) => {
+        if (ev.button !== 0) return;
+        onMouseMove(ev);
+        const wasResizing = isResizing;
+        finishMouse();
         if (!wasResizing) openItemModal(item, false);
         else commitResize();
       };
       window.addEventListener('mousemove', onMouseMove);
       window.addEventListener('mouseup', onMouseUp);
+      window.addEventListener('blur', cancelMouse);
     });
   }
 
@@ -1273,7 +1358,7 @@
     let startX = 0;
     let origStartMin = timeToMins(item.startTime) || 0;
     let durationMin = item.type === 'event'
-      ? Math.max(30, (timeToMins(item.endTime) || (origStartMin + 60)) - origStartMin)
+      ? Math.max(15, (timeToMins(item.endTime) || (origStartMin + 60)) - origStartMin)
       : 0;
     let isDragging = false;
     let hasMovedInDrag = false;
@@ -1368,7 +1453,7 @@
       startY = e.touches[0].clientY;
       origStartMin = timeToMins(item.startTime) || 0;
       durationMin = item.type === 'event'
-        ? Math.max(30, (timeToMins(item.endTime) || (origStartMin + 60)) - origStartMin)
+        ? Math.max(15, (timeToMins(item.endTime) || (origStartMin + 60)) - origStartMin)
         : 0;
       newStartMin = origStartMin;
       isDragging = false;
@@ -1455,7 +1540,7 @@
       startY = e.clientY;
       origStartMin = timeToMins(item.startTime) || 0;
       durationMin = item.type === 'event'
-        ? Math.max(30, (timeToMins(item.endTime) || (origStartMin + 60)) - origStartMin)
+        ? Math.max(15, (timeToMins(item.endTime) || (origStartMin + 60)) - origStartMin)
         : 0;
       newStartMin = origStartMin;
       isDragging = false;
@@ -1865,27 +1950,9 @@
     const master = task._master || task;
     const occDate = task._isRecurring ? task._occurrenceDate : '';
 
-    if (task._isRecurring && occDate) {
-      master.completedDates = master.completedDates || {};
-      if (nextCompleted) master.completedDates[occDate] = nowIso;
-      else delete master.completedDates[occDate];
-    } else {
-      master.completed = nextCompleted;
-      master.completedAt = nowIso;
-    }
-    renderAll();
-
-    callServer('toggleTaskComplete', [master.id, nextCompleted, nowIso, occDate])
-      .catch(err => {
-        if (task._isRecurring && occDate) {
-          if (nextCompleted) delete master.completedDates[occDate];
-          else master.completedDates[occDate] = task.completedAt || nowIso;
-        } else {
-          master.completed = !nextCompleted;
-        }
-        renderAll();
-        showToast('저장 실패: ' + err.message);
-      });
+    submitChanges('저장되었습니다.', {
+      fn: 'toggleTaskComplete', id: master.id, args: [nextCompleted, nowIso, occDate]
+    });
   }
 
   /* ==================== ITEM MODAL (이미지 6) ==================== */
@@ -2392,15 +2459,8 @@
 
       const master = state.items.find(x => x.id === it.id);
       closeItemModal();
-      showToast('저장 중...');
 
       if (scope === 'this') {
-        // 1) 원본 반복에서 이 날짜 제외
-        if (master) {
-          master.excludedDates = master.excludedDates || [];
-          if (!master.excludedDates.includes(occDate)) master.excludedDates.push(occDate);
-        }
-        // 2) 단일 항목으로 분리 생성
         const singlePayload = Object.assign({}, basePayload, {
           id: '',
           date: dateVal,
@@ -2413,16 +2473,8 @@
           notifiedDates: []
         });
 
-        Promise.all([
-          callServer('excludeOccurrence', [it.id, occDate]),
-          callServer('saveItem', [singlePayload])
-        ])
-          .then(([, savedSingle]) => {
-            state.items.push(savedSingle);
-            renderAll();
-            showToast('이 항목만 별개로 수정되었습니다.');
-          })
-          .catch(err => showToast('저장 실패: ' + err.message, 3500));
+        submitChanges('이 항목만 별개로 수정되었습니다.', saveChange(singlePayload),
+          { fn: 'excludeOccurrence', id: it.id, args: [occDate] });
         return;
       }
 
@@ -2449,18 +2501,8 @@
           notifiedDates: []
         });
 
-        Promise.all([
-          callServer('saveItem', [updatedOldMaster]),
-          callServer('saveItem', [newSeriesPayload])
-        ])
-          .then(([savedOld, savedNew]) => {
-            const idx = state.items.findIndex(x => x.id === savedOld.id);
-            if (idx >= 0) state.items[idx] = savedOld;
-            state.items.push(savedNew);
-            renderAll();
-            showToast('이후 모든 항목에 일괄 적용되었습니다.');
-          })
-          .catch(err => showToast('저장 실패: ' + err.message, 3500));
+        submitChanges('이후 모든 항목에 일괄 적용되었습니다.',
+          saveChange(newSeriesPayload), saveChange(updatedOldMaster));
         return;
       }
 
@@ -2469,57 +2511,31 @@
         basePayload.date = origMasterDate;
         basePayload.endDate = origMasterDate;
       }
-      callServer('saveItem', [basePayload])
-        .then(saved => {
-          const idx = state.items.findIndex(x => x.id === saved.id);
-          if (idx >= 0) state.items[idx] = saved;
-          else state.items.push(saved);
-          renderAll();
-          showToast('저장되었습니다.');
-        })
-        .catch(err => showToast('저장 실패: ' + err.message, 3500));
-      return;
+      basePayload.id = it.id;
+    } else {
+      closeItemModal();
     }
-
-    closeItemModal();
-    showToast('저장 중...');
-
-    callServer('saveItem', [basePayload])
-      .then(saved => {
-        const idx = state.items.findIndex(x => x.id === saved.id);
-        if (idx >= 0) state.items[idx] = saved;
-        else state.items.push(saved);
-        renderAll();
-        showToast('저장되었습니다.');
-      })
-      .catch(err => {
-        showToast('저장 실패: ' + err.message, 3500);
-      });
+    submitChanges('저장되었습니다.', saveChange(basePayload));
   }
 
   async function handleDeleteItem() {
     const it = state.editingItem;
     if (!it || !it.id) return;
 
-    const targetId = it.id;
+    let targetId = it.id;
     if (it._isRecurring && it._occurrenceDate) {
       const occDate = it._occurrenceDate;
       const origMasterDate = it._origMasterDate || it.date;
       const scope = await askRecurrenceScope('delete', occDate);
       if (!scope) return;
 
+      targetId = it.id;
       const master = state.items.find(x => x.id === targetId);
       closeItemModal();
 
       if (scope === 'this') {
-        if (master) {
-          master.excludedDates = master.excludedDates || [];
-          if (!master.excludedDates.includes(occDate)) master.excludedDates.push(occDate);
-        }
-        renderAll();
-        callServer('excludeOccurrence', [targetId, occDate])
-          .then(() => showToast('이 날짜 항목만 삭제되었습니다.'))
-          .catch(err => showToast('삭제 실패: ' + err.message, 3500));
+        submitChanges('이 날짜 항목만 삭제되었습니다.',
+          { fn: 'excludeOccurrence', id: targetId, args: [occDate] });
         return;
       }
 
@@ -2532,38 +2548,14 @@
             count: 0
           })
         });
-        const idx = state.items.findIndex(x => x.id === targetId);
-        if (idx >= 0) state.items[idx] = updatedMaster;
-        renderAll();
-        callServer('saveItem', [updatedMaster])
-          .then(saved => {
-            const i = state.items.findIndex(x => x.id === saved.id);
-            if (i >= 0) state.items[i] = saved;
-            renderAll();
-            showToast('이후 모든 반복 항목이 삭제되었습니다.');
-          })
-          .catch(err => showToast('삭제 실패: ' + err.message, 3500));
+        submitChanges('이후 모든 반복 항목이 삭제되었습니다.', saveChange(updatedMaster));
         return;
       }
-
-      // 'all' 또는 첫 번째 반복 날짜에서 'following'
-      state.items = state.items.filter(x => x.id !== targetId);
-      renderAll();
-      callServer('deleteItem', [targetId])
-        .then(() => showToast('모든 반복 항목이 삭제되었습니다.'))
-        .catch(err => showToast('삭제 실패: ' + err.message, 3500));
-      return;
     } else {
       if (!confirm('이 항목을 삭제할까요?')) return;
+      closeItemModal();
     }
-
-    closeItemModal();
-    state.items = state.items.filter(x => x.id !== targetId);
-    renderAll();
-
-    callServer('deleteItem', [targetId])
-      .then(() => showToast('삭제되었습니다.'))
-      .catch(err => showToast('삭제 실패: ' + err.message, 3500));
+    submitChanges('삭제되었습니다.', { fn: 'deleteItem', id: targetId });
   }
 
   /* ==================== DRAWER & FILTERS ==================== */
@@ -3112,6 +3104,8 @@
           showToast('https:// 로 시작하는 GAS 웹앱 주소를 입력해 주세요.', 3000);
           return;
         }
+        if (writes.length) return showToast('일정 저장 후 연동 설정을 변경해주세요.');
+        lastSyncAt = 0;
         saveApiConfig(url, secret);
         localStorage.removeItem(GAS_CACHE_KEY);
         $('gasApiStatus').textContent = url
@@ -3614,7 +3608,7 @@
     if (!hasRemoteBackend()) return;
     try {
       localStorage.setItem(GAS_CACHE_KEY, JSON.stringify({
-        items: state.items,
+        items: confirmedItems || state.items,
         cycles: state.cycles,
         yearlyPlans: state.yearlyPlans,
         settings: state.settings,
@@ -3643,12 +3637,19 @@
   }
 
   function loadData(forceSpinner = false, silent = false) {
-    const hasCache = !forceSpinner && hydrateFromCache();
+    if (writes.length) {
+      refreshPending = true;
+      return;
+    }
+    const version = ++loadVersion;
+    loadingData = true;
+    const hasCache = !forceSpinner && (!!lastSyncAt || (version === 1 && !silent && hydrateFromCache()));
     if (!hasCache && !silent) setLoading(true);
     else setLoading(false);
 
     callServer('getInitialData', [])
       .then(data => {
+        if (version !== loadVersion) return;
         lastSyncAt = Date.now();
         state.items = data.items || [];
         state.cycles = data.cycles || [];
@@ -3659,7 +3660,6 @@
         if (data.telegram) {
           state.telegram = data.telegram;
         }
-        saveLocalCache();
         renderAll();
         if (!hasCache && !silent && state.view === 'daily') scrollTimelineToStart();
         const statusEl = $('gasApiStatus');
@@ -3668,11 +3668,14 @@
         }
       })
       .catch(err => {
+        if (version !== loadVersion) return;
         if (!silent) showToast('불러오기 실패: ' + err.message, 4000);
         const statusEl = $('gasApiStatus');
         if (statusEl) statusEl.textContent = '연결 오류: ' + err.message;
       })
       .finally(() => {
+        if (version !== loadVersion) return;
+        loadingData = false;
         setLoading(false);
       });
   }
