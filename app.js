@@ -8,7 +8,7 @@
   const IS_GAS = typeof google !== 'undefined' && google.script && google.script.run;
 
   const state = {
-    view: 'daily', // 'daily' | 'five' | 'monthly' | 'yearly' | 'cycle'
+    view: 'daily', // 'daily' | 'three' | 'monthly' | 'yearly' | 'cycle'
     selectedDate: toDateStr(new Date()),
     monthlyYear: new Date().getFullYear(),
     monthlyMonth: new Date().getMonth(), // 0-11
@@ -541,7 +541,7 @@
   }
 
   /* ==================== Header & View Switching ==================== */
-  const timelineViews = { daily: 1, five: 5 };
+  const timelineViews = { daily: 1, three: 3 };
   function timelineDays() {
     return timelineViews[state.view] || 0;
   }
@@ -562,6 +562,11 @@
         block: 'center', behavior: 'instant'
       });
     }
+  }
+
+  function openDailyView(date) {
+    state.selectedDate = date;
+    switchView('daily');
   }
 
   function renderHeader() {
@@ -650,12 +655,12 @@
         const button = document.createElement('button');
         button.className = 'day-heading' + (weekday === 0 ? ' sun' : weekday === 6 ? ' sat' : '');
         if (date === toDateStr(new Date())) button.setAttribute('aria-current', 'date');
-        button.title = date + ' 일정 / 할일 추가';
+        button.title = date + ' 일간 보기';
         button.setAttribute('aria-label', button.title);
         const number = document.createElement('strong');
         number.textContent = (day.getDate() === 1 ? (day.getMonth() + 1) + '/' : '') + day.getDate();
         button.append(WEEKDAYS_SHORT[weekday], number);
-        button.addEventListener('click', () => openNewItemModal({ date }));
+        button.addEventListener('click', () => openDailyView(date));
         headings.appendChild(button);
         wrap = document.createElement('div');
         wrap.className = 'day-all';
@@ -1785,12 +1790,7 @@
         cell.dataset.monthAnchor = d.getFullYear() + '-' + d.getMonth();
       }
 
-      cell.addEventListener('click', () => {
-        state.selectedDate = dateStr;
-        state.view = 'daily';
-        renderAll();
-        scrollTimelineToStart();
-      });
+      cell.addEventListener('click', () => openDailyView(dateStr));
 
       const top = document.createElement('div');
       top.className = 'm-day-top';
