@@ -8,7 +8,7 @@
   const IS_GAS = typeof google !== 'undefined' && google.script && google.script.run;
 
   const state = {
-    view: 'daily', // 'daily' | 'monthly' | 'yearly' | 'cycle'
+    view: 'daily', // 'daily' | 'five' | 'monthly' | 'yearly' | 'cycle'
     selectedDate: toDateStr(new Date()),
     monthlyYear: new Date().getFullYear(),
     monthlyMonth: new Date().getMonth(), // 0-11
@@ -541,8 +541,14 @@
   }
 
   /* ==================== Header & View Switching ==================== */
+  const timelineViews = { daily: 1, five: 5 };
+  function timelineDays() {
+    return timelineViews[state.view] || 0;
+  }
+
   function switchView(nextView) {
     state.view = nextView;
+    if (nextView === 'yearly') state.yearlyYear = new Date().getFullYear();
     if (nextView === 'monthly') {
       const now = new Date();
       state.monthlyYear = now.getFullYear();
@@ -550,7 +556,12 @@
       monthlyScrollState.focusToday = true;
     }
     renderAll();
-    if (nextView === 'daily') scrollTimelineToStart();
+    if (timelineDays()) scrollTimelineToStart();
+    if (nextView === 'yearly') {
+      $('yearlyGrid').querySelector('.y-month-card.is-current')?.scrollIntoView({
+        block: 'center', behavior: 'instant'
+      });
+    }
   }
 
   function renderHeader() {
@@ -561,14 +572,14 @@
       tab.classList.toggle('active', tab.dataset.view === state.view);
     });
 
-    $('dailyView').classList.toggle('hidden', state.view !== 'daily');
+    $('dailyView').classList.toggle('hidden', !timelineDays());
     $('monthlyView').classList.toggle('hidden', state.view !== 'monthly');
     $('yearlyView').classList.toggle('hidden', state.view !== 'yearly');
     $('cycleView').classList.toggle('hidden', state.view !== 'cycle');
     $('monthlyDensityGroup').classList.toggle('hidden', state.view !== 'monthly');
-    $('btnToggleView').classList.add('hidden'); // 4-탭 바로 대체
+    $('btnToggleView').classList.add('hidden'); // 탭 바로 대체
 
-    if (state.view === 'daily') {
+    if (timelineDays()) {
       const d = parseDateStr(state.selectedDate);
       $('headerMonth').textContent = (d.getMonth() + 1) + '월';
       $('headerYear').textContent = d.getFullYear();
@@ -591,7 +602,7 @@
     saveLocalCache();
     renderHeader();
     renderDrawerFilters();
-    if (state.view === 'daily') {
+    if (timelineDays()) {
       renderDailyView();
     } else if (state.view === 'monthly') {
       renderMonthlyView();
@@ -610,14 +621,67 @@
     wdEl.textContent = WEEKDAYS_FULL[d.getDay()];
     wdEl.className = 'daily-weekday' + (d.getDay() === 6 ? ' sat' : d.getDay() === 0 ? ' sun' : '');
 
-    const dayItems = getItemsForDate(state.selectedDate);
+    const count = timelineDays();
+    if (!count) return;
+    const multi = count > 1;
+    const view = $('dailyView');
+    view.classList.toggle('multi-day', multi);
+    view.style.setProperty('--days', count);
+    const headings = $('dayHeadings');
+    headings.replaceChildren();
+    headings.classList.toggle('hidden', !multi);
+    $('dailyDateTitle').classList.toggle('hidden', multi);
+    $('btnPrevDay').setAttribute('aria-label', count + '일 전');
+    $('btnNextDay').setAttribute('aria-label', count + '일 후');
+    const grid = $('timelineGrid');
+    const allDays = $('dailyAllDayWrap');
+    grid.replaceChildren();
+    allDays.replaceChildren();
+    const startHour = state.showEarlyHours ? 0 : 6;
+    grid.style.height = ((24 - startHour) * HOUR_HEIGHT) + 'px';
+
+    for (let index = 0; index < count; index++) {
+      const date = addDays(state.selectedDate, index);
+      const items = getItemsForDate(date);
+      let wrap = allDays;
+      if (multi) {
+        const day = parseDateStr(date);
+        const weekday = day.getDay();
+        const button = document.createElement('button');
+        button.className = 'day-heading' + (weekday === 0 ? ' sun' : weekday === 6 ? ' sat' : '');
+        if (date === toDateStr(new Date())) button.setAttribute('aria-current', 'date');
+        button.title = date + ' 일정 / 할일 추가';
+        button.setAttribute('aria-label', button.title);
+        const number = document.createElement('strong');
+        number.textContent = (day.getDate() === 1 ? (day.getMonth() + 1) + '/' : '') + day.getDate();
+        button.append(WEEKDAYS_SHORT[weekday], number);
+        button.addEventListener('click', () => openNewItemModal({ date }));
+        headings.appendChild(button);
+        wrap = document.createElement('div');
+        wrap.className = 'day-all';
+        allDays.appendChild(wrap);
+      }
+      renderAllDayItems(items, wrap);
+      const column = document.createElement('div');
+      column.className = 'day-column';
+      column.dataset.date = date;
+      grid.appendChild(column);
+      renderTimeColumn(items, column, date, index, startHour);
+    }
+    syncTimelineWidth();
+  }
+
+  function syncTimelineWidth() {
+    const scroller = $('timelineScroll');
+    $('dailyView').style.setProperty('--scrollbar', (scroller.offsetWidth - scroller.clientWidth) + 'px');
+  }
+
+  function renderAllDayItems(dayItems, allDayWrap) {
 
     // 1) All-day 영역 (종일 일정 최상단 + 시간 미지정 할일)
     const allDayEvents = dayItems.filter(i => i.type === 'event' && (i.isAllDay || !i.startTime));
     const allDayTasks = dayItems.filter(i => i.type === 'task' && (i.isAllDay || !i.startTime));
 
-    const allDayWrap = $('dailyAllDayWrap');
-    allDayWrap.innerHTML = '';
 
     allDayEvents.forEach(ev => {
       const cat = getEventCategory(ev.categoryId);
@@ -680,13 +744,10 @@
       allDayWrap.appendChild(row);
     });
 
-    // 2) Timeline Grid (기본 6시~24시, 새벽 표시 켜면 0시~24시)
-    const startHour = state.showEarlyHours ? 0 : 6;
-    const startMins = startHour * 60;
-    const grid = $('timelineGrid');
-    grid.innerHTML = '';
-    grid.style.height = ((24 - startHour) * HOUR_HEIGHT) + 'px';
+  }
 
+  function renderTimeColumn(dayItems, grid, date, index, startHour) {
+    const startMins = startHour * 60;
     for (let h = startHour; h < 24; h++) {
       const row = document.createElement('div');
       row.className = 'hour-row';
@@ -701,14 +762,14 @@
       line.className = 'hour-line';
       line.addEventListener('click', () => {
         openNewItemModal({
-          date: state.selectedDate,
+          date,
           startTime: pad2(h) + ':00',
-          endTime: pad2(Math.min(23, h + 1)) + ':00',
+          endTime: h === 23 ? '23:59' : pad2(h + 1) + ':00',
           isAllDay: false
         });
       });
 
-      row.appendChild(label);
+      if (index === 0) row.appendChild(label);
       row.appendChild(line);
       grid.appendChild(row);
     }
@@ -788,6 +849,7 @@
           const timeEl = document.createElement('div');
           timeEl.className = 'tl-event-time';
           timeEl.textContent = formatTimeRangeWithDuration(item.startTime, item.endTime);
+          timeEl.dataset.short = [item.startTime, item.endTime].filter(Boolean).join('–');
           card.appendChild(timeEl);
         }
 
@@ -1103,7 +1165,7 @@
     event.returnValue = '';
   });
 
-  async function applyTimeChangeFromTimeline(item, newStartStr, newEndStr, actionType) {
+  async function applyTimeChangeFromTimeline(item, newStartStr, newEndStr, actionType, dayDelta = 0) {
     const master = item._master || item;
     const isEvent = master.type === 'event';
     const finalEndStr = isEvent ? newEndStr : '';
@@ -1115,7 +1177,7 @@
     if (master.recurrence) {
       const occDate = item._occurrenceDate || state.selectedDate;
       const origMasterDate = master.date;
-      const scope = await askRecurrenceScope('edit', occDate);
+      const scope = await askRecurrenceScope('edit', occDate, dayDelta ? addDays(occDate, dayDelta) : '');
       if (!scope) {
         renderDailyView();
         return;
@@ -1124,8 +1186,8 @@
       if (scope === 'this') {
         const singlePayload = Object.assign({}, master, {
           id: '',
-          date: occDate,
-          endDate: occDate,
+          date: addDays(occDate, dayDelta),
+          endDate: addDays(occDate, dayDelta),
           startTime: newStartStr,
           endTime: finalEndStr,
           notifyTime: newNotifyTime,
@@ -1178,6 +1240,15 @@
       }
     }
 
+    if (dayDelta || (master.endDate && master.endDate !== master.date && !master.recurrence)) {
+      const date = addDays(master.date, dayDelta);
+      submitChanges(date + ' · ' + formatKoreanTime(newStartStr), saveChange({
+        ...master, date, endDate: addDays(master.endDate || master.date, dayDelta),
+        startTime: newStartStr, endTime: finalEndStr, notifyTime: newNotifyTime,
+        notified: false, notifiedDates: []
+      }));
+      return;
+    }
     submitChanges(toastBase + (master.recurrence ? ' (전체 적용)' : ''), {
       fn: 'moveItemTime', id: master.id, args: [master.date, newStartStr, finalEndStr, newNotifyTime]
     });
@@ -1231,7 +1302,10 @@
       const label = formatTimeRangeWithDuration(sStr, eStr);
 
       const timeEl = cardEl.querySelector('.tl-event-time');
-      if (timeEl) timeEl.textContent = label;
+      if (timeEl) {
+        timeEl.textContent = label;
+        timeEl.dataset.short = sStr + '–' + eStr;
+      }
       if (dragBadge) dragBadge.textContent = label;
     }
 
@@ -1380,7 +1454,11 @@
     let activeTouch = false;
     let activeMouse = false;
 
+    let dayDelta = 0;
+    let sourceColumn;
     function startDragMode() {
+      sourceColumn = el.closest('.day-column');
+      dayDelta = 0;
       isDragging = true;
       hasMovedInDrag = false;
       state.isInteractingWithItem = true;
@@ -1403,6 +1481,7 @@
       } else {
         dragBadge.textContent = formatKoreanTime(sT);
       }
+      if (dayDelta) dragBadge.prepend(addDays(sourceColumn.dataset.date, dayDelta).slice(5) + ' · ');
     }
 
     function cleanupDrag() {
@@ -1417,31 +1496,38 @@
       state.isInteractingWithItem = false;
       $('timelineScroll').style.overflowY = '';
       el.classList.remove('is-dragging');
+      el.style.translate = '';
       if (dragBadge) {
         dragBadge.remove();
         dragBadge = null;
       }
     }
 
-    function applyMoveDeltaY(dy) {
+    function applyMove(dy, clientX) {
+      const bounds = sourceColumn.getBoundingClientRect();
+      const index = Array.prototype.indexOf.call(sourceColumn.parentElement.children, sourceColumn);
+      const offset = Math.floor((clientX - bounds.left) / bounds.width);
+      dayDelta = Math.max(-index, Math.min(timelineDays() - 1 - index, offset));
+      el.style.translate = (dayDelta * bounds.width) + 'px';
       const baseMins = (state.showEarlyHours ? 0 : 6) * 60;
       const deltaMins = (dy / HOUR_HEIGHT) * 60;
       const snapped = Math.round((origStartMin + deltaMins) / 15) * 15;
       const maxStart = item.type === 'event' ? Math.max(baseMins, 24 * 60 - durationMin) : 23 * 60 + 45;
       newStartMin = Math.max(baseMins, Math.min(maxStart, snapped));
 
+      if (dayDelta && Math.abs(dy) < 6) newStartMin = origStartMin;
       const visualTop = ((newStartMin - baseMins) / 60) * HOUR_HEIGHT;
       el.style.top = (item.type === 'task' ? visualTop - 1 : visualTop) + 'px';
       updateDragBadge(newStartMin);
     }
 
     function commitMove() {
-      if (newStartMin !== origStartMin) {
+      if (dayDelta || newStartMin !== origStartMin) {
         const newStartStr = minsToTime(newStartMin);
         const newEndStr = item.type === 'event'
           ? minsToTime(Math.min(23 * 60 + 59, newStartMin + durationMin))
           : '';
-        applyTimeChangeFromTimeline(item, newStartStr, newEndStr, 'move');
+        applyTimeChangeFromTimeline(item, newStartStr, dayDelta && newStartMin === origStartMin ? item.endTime : newEndStr, 'move', dayDelta);
       } else {
         renderDailyView();
       }
@@ -1505,7 +1591,7 @@
 
       e.stopPropagation();
       e.preventDefault();
-      applyMoveDeltaY(dy);
+      applyMove(dy, e.touches[0].clientX);
     }, { passive: false });
 
     el.addEventListener('touchend', (e) => {
@@ -1547,6 +1633,7 @@
       if (e.button !== 0) return;
       if (e.target.closest('.concentric-btn') || e.target.closest('.ev-resize-handle')) return;
       activeMouse = true;
+      startX = e.clientX;
       startY = e.clientY;
       origStartMin = timeToMins(item.startTime) || 0;
       durationMin = item.type === 'event'
@@ -1559,13 +1646,13 @@
       const onMouseMove = (ev) => {
         if (!activeMouse) return;
         const dy = ev.clientY - startY;
-        if (!isDragging && Math.abs(dy) > 6) {
+        if (!isDragging && (Math.abs(dy) > 6 || (timelineDays() > 1 && Math.abs(ev.clientX - startX) > 6))) {
           hasMovedInDrag = true;
           startDragMode();
         }
         if (isDragging) {
           hasMovedInDrag = true;
-          applyMoveDeltaY(dy);
+          applyMove(dy, ev.clientX);
         }
       };
       const onMouseUp = () => {
@@ -2345,7 +2432,7 @@
   /* ==================== Recurrence Scope Modal (이 항목만 / 이후 모든 항목 / 전체) ==================== */
   let scopeResolve = null;
 
-  function askRecurrenceScope(mode, occDate) {
+  function askRecurrenceScope(mode, occDate, moveTo = '') {
     return new Promise((resolve) => {
       scopeResolve = resolve;
       const backdrop = $('recScopeModalBackdrop');
@@ -2364,6 +2451,9 @@
       btnFolSub.textContent = isDelete ? '이 날짜부터 이후 모든 항목을 삭제합니다' : '이 날짜부터 이후 모든 항목에 일괄 적용합니다';
       btnAllSub.textContent = isDelete ? '과거 포함 모든 반복 항목을 삭제합니다' : '과거 포함 전체 반복 항목에 적용합니다';
 
+      $('btnScopeFollowing').classList.toggle('hidden', !!moveTo);
+      $('btnScopeAll').classList.toggle('hidden', !!moveTo);
+      if (moveTo) $('recScopeDesc').textContent = occDate + ' 항목만 ' + moveTo + '로 옮길까요?';
       backdrop.classList.remove('hidden');
     });
   }
@@ -2740,13 +2830,14 @@
 
   /* ==================== Event Bindings ==================== */
   function bindEvents() {
+    new ResizeObserver(syncTimelineWidth).observe($('timelineScroll'));
     // Top bar
     $('btnMenu').addEventListener('click', openDrawer);
     $('btnCloseDrawer').addEventListener('click', closeDrawer);
     $('drawerBackdrop').addEventListener('click', closeDrawer);
 
     $('btnToggleView').addEventListener('click', () => {
-      if (state.view === 'daily') {
+      if (timelineDays()) {
         const d = parseDateStr(state.selectedDate);
         state.monthlyYear = d.getFullYear();
         state.monthlyMonth = d.getMonth();
@@ -2755,12 +2846,12 @@
         state.view = 'daily';
       }
       renderAll();
-      if (state.view === 'daily') scrollTimelineToStart();
+      if (timelineDays()) scrollTimelineToStart();
     });
 
     $('btnHeaderDate').addEventListener('click', () => {
-      if (state.view === 'daily' || state.view === 'monthly') {
-        $('inputJumpDate').value = state.view === 'daily'
+      if (timelineDays() || state.view === 'monthly') {
+        $('inputJumpDate').value = timelineDays()
           ? state.selectedDate
           : (state.monthlyYear + '-' + pad2(state.monthlyMonth + 1) + '-01');
         $('jumpDateBackdrop').classList.remove('hidden');
@@ -2785,7 +2876,7 @@
       state.monthlyMonth = d.getMonth();
       monthlyScrollState.focusToday = false;
       renderAll();
-      if (state.view === 'daily') scrollTimelineToStart();
+      if (timelineDays()) scrollTimelineToStart();
     });
 
     $('btnToday').addEventListener('click', () => {
@@ -2795,7 +2886,7 @@
       state.monthlyMonth = now.getMonth();
       monthlyScrollState.focusToday = true;
       renderAll();
-      if (state.view === 'daily') scrollTimelineToStart();
+      if (timelineDays()) scrollTimelineToStart();
     });
 
     // Monthly density buttons (0개 / 3개 / 모두)
@@ -2808,11 +2899,11 @@
 
     // Daily navigation
     $('btnPrevDay').addEventListener('click', () => {
-      state.selectedDate = addDays(state.selectedDate, -1);
+      state.selectedDate = addDays(state.selectedDate, -timelineDays());
       renderAll();
     });
     $('btnNextDay').addEventListener('click', () => {
-      state.selectedDate = addDays(state.selectedDate, 1);
+      state.selectedDate = addDays(state.selectedDate, timelineDays());
       renderAll();
     });
 
@@ -2852,7 +2943,7 @@
     chkEarly.addEventListener('change', () => {
       state.showEarlyHours = chkEarly.checked;
       localStorage.setItem('my_cal_show_early_hours', String(state.showEarlyHours));
-      if (state.view === 'daily') {
+      if (timelineDays()) {
         renderDailyView();
         scrollTimelineToStart();
       }
@@ -2871,7 +2962,7 @@
       }
     });
 
-    // 4-View Tab Bar
+    // View Tab Bar
     document.querySelectorAll('.view-tab').forEach(tab => {
       tab.addEventListener('click', () => switchView(tab.dataset.view));
     });
@@ -2880,18 +2971,9 @@
     document.querySelectorAll('.drawer-item').forEach(btn => {
       btn.addEventListener('click', () => {
         const act = btn.dataset.action;
-        if (act === 'view-daily') {
+        if (act.startsWith('view-')) {
           closeDrawer();
-          switchView('daily');
-        } else if (act === 'view-monthly') {
-          closeDrawer();
-          switchView('monthly');
-        } else if (act === 'view-yearly') {
-          closeDrawer();
-          switchView('yearly');
-        } else if (act === 'view-cycle') {
-          closeDrawer();
-          switchView('cycle');
+          switchView(act.slice(5));
         } else if (act === 'open-settings') {
           openSettingsModal();
         } else if (act === 'refresh-data') {
@@ -3639,7 +3721,7 @@
       if (data.settings) state.settings = Object.assign({}, state.settings, data.settings);
       if (data.telegram) state.telegram = data.telegram;
       renderAll();
-      if (state.view === 'daily') scrollTimelineToStart();
+      if (timelineDays()) scrollTimelineToStart();
       return true;
     } catch (e) {
       return false;
@@ -3671,7 +3753,7 @@
           state.telegram = data.telegram;
         }
         renderAll();
-        if (!hasCache && !silent && state.view === 'daily') scrollTimelineToStart();
+        if (!hasCache && !silent && timelineDays()) scrollTimelineToStart();
         const statusEl = $('gasApiStatus');
         if (statusEl && getApiConfig().url) {
           statusEl.textContent = '연결됨 · 마지막 동기화: ' + new Date().toLocaleTimeString('ko-KR');
@@ -3754,14 +3836,17 @@
 
   // 현재 시각 표시선(.now-line) 위치만 가볍게 갱신
   function updateNowLine(targetLayer) {
-    if (state.view !== 'daily') return;
-    const layer = targetLayer || document.querySelector('#timelineGrid .timeline-items-layer');
-    if (!layer) return;
+    if (!timelineDays()) return;
+    if (!targetLayer) {
+      document.querySelectorAll('#timelineGrid .timeline-items-layer').forEach(layer => updateNowLine(layer));
+      return;
+    }
+    const layer = targetLayer;
 
     const now = new Date();
     const startMins = (state.showEarlyHours ? 0 : 6) * 60;
     const nowMins = now.getHours() * 60 + now.getMinutes();
-    const shouldShow = state.selectedDate === toDateStr(now) && nowMins >= startMins;
+    const shouldShow = layer.parentElement.dataset.date === toDateStr(now) && nowMins >= startMins;
 
     let nowLine = layer.querySelector('.now-line');
     if (shouldShow) {

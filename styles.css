@@ -1803,7 +1803,7 @@
   /* ==================== Bottom 4-View Tab Bar (슬림 높이) ==================== */
   .view-tab-bar {
     display: grid;
-    grid-template-columns: repeat(4, 1fr);
+    grid-template-columns: repeat(5, 1fr);
     border-top: 1px solid var(--border);
     background: var(--bg);
     flex-shrink: 0;
@@ -2643,4 +2643,82 @@
     body:not(.preview-note10) .fab-add {
       right: max(24px, calc(50% - 680px));
     }
+  }
+  /* 일간 / 5일 공통 시간축 */
+  #dailyView { touch-action: pan-y pinch-zoom; }
+  #timelineGrid, #dayHeadings, .multi-day #dailyAllDayWrap {
+    display: grid;
+    grid-template-columns: repeat(var(--days), minmax(0, 1fr));
+    padding-left: var(--time-col-width);
+    padding-right: 8px;
+  }
+  .day-column { position: relative; }
+  .day-column .hour-label { position: absolute; right: 100%; }
+  .day-column .timeline-items-layer { left: 0; right: 0; }
+  .multi-day .day-column { box-shadow: inset 1px 0 var(--border); }
+  .multi-day .hour-line { border-color: var(--border); }
+  body:not(.preview-note10) #dailyView.multi-day { max-width: 1220px; }
+  #dailyView.multi-day .daily-header {
+    height: 0;
+    padding: 0;
+    position: relative;
+  }
+  .multi-day .nav-chevron { position: absolute; top: 10px; z-index: 1; }
+  .multi-day #btnPrevDay { left: 0; }
+  .multi-day #btnNextDay { right: 0; }
+  #dayHeadings, .multi-day #dailyAllDayWrap {
+    margin-right: var(--scrollbar, 0px);
+  }
+  #dayHeadings { flex-shrink: 0; padding-block: 3px 5px; }
+  .day-heading {
+    background: none;
+    border: 0;
+    font: inherit;
+    font-size: 11px;
+    color: var(--text-muted);
+    cursor: pointer;
+    border-radius: 6px;
+    padding: 2px 0;
+  }
+  .day-heading:hover { background: var(--bg-subtle); }
+  .day-heading.sun { color: var(--sun); }
+  .day-heading.sat { color: var(--sat); }
+  .day-heading strong {
+    display: block;
+    width: fit-content;
+    min-width: 28px;
+    margin: 2px auto 0;
+    padding-inline: 4px;
+    font-size: 18px;
+    font-weight: 500;
+    line-height: 28px;
+    border-radius: 16px;
+  }
+  .day-heading[aria-current] strong { background: var(--accent); color: var(--bg); }
+  .multi-day #dailyAllDayWrap {
+    gap: 0;
+    max-height: 24%;
+    overflow-y: auto;
+    padding-bottom: 7px;
+  }
+  .day-all { display: flex; flex-direction: column; gap: 3px; padding-inline: 2px; }
+  .day-all > * { flex-shrink: 0; }
+  .day-all .allday-task-row { overflow: hidden; white-space: nowrap; }
+  .day-column .hour-row:first-child .hour-label { transform: none; }
+  .multi-day .tl-event { container-type: inline-size; }
+  @container (max-width: 145px) {
+    #dailyView.multi-day .tl-event-time { font-size: 0; }
+    .multi-day .tl-event-time::before { content: attr(data-short); font-size: 9px; }
+  }
+  @media (max-width: 640px) {
+    .multi-day { --time-col-width: 33px; }
+    .multi-day .hour-label { padding-right: 4px; font-size: 10px; }
+    .multi-day .nav-chevron { padding-inline: 2px; }
+    .multi-day .day-heading strong { font-size: 15px; }
+    .multi-day .tl-event, .multi-day .tl-task, .multi-day .day-all > * {
+      padding-inline: 2px;
+      gap: 2px;
+    }
+    .multi-day .tl-task-memo-inline, .multi-day .tl-task-memo-icon { display: none; }
+    .multi-day .tl-event-title, .multi-day .tl-task-title { font-size: 11px; }
   }

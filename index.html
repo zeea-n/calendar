@@ -70,6 +70,8 @@
           </button>
         </div>
 
+        <div id="dayHeadings" class="hidden"></div>
+
         <!-- All-Day Section (종일 일정 + 시간 미지정 할일) -->
         <div id="dailyAllDayWrap" class="allday-wrap"></div>
 
@@ -157,9 +159,10 @@
       </section>
     </main>
 
-    <!-- Bottom 4-View Navigation Bar -->
+    <!-- Bottom Navigation Bar -->
     <nav class="view-tab-bar" role="tablist" aria-label="화면 전환">
       <button class="view-tab active" data-view="daily">일간</button>
+      <button class="view-tab" data-view="five">5일</button>
       <button class="view-tab" data-view="monthly">월간</button>
       <button class="view-tab" data-view="yearly">연간</button>
       <button class="view-tab icon-tab" data-view="cycle" aria-label="주기 기록" title="주기 기록">
@@ -198,6 +201,7 @@
     <div class="drawer-section">
       <div class="drawer-label">보기 모드</div>
       <button class="drawer-item" data-action="view-daily">일간</button>
+      <button class="drawer-item" data-action="view-five">5일</button>
       <button class="drawer-item" data-action="view-monthly">월간</button>
       <button class="drawer-item" data-action="view-yearly">연간</button>
       <button class="drawer-item" data-action="view-cycle">Cycle</button>
