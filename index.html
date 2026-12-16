@@ -14,7 +14,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Asta+Sans:wght@300;400;500;600;700&family=Jost:wght@300;400;500&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="./styles.css" />
+  <link rel="stylesheet" href="./styles.css?v=13" />
 </head>
 <body>
   <div id="app" class="app-shell">
@@ -162,7 +162,7 @@
     <!-- Bottom Navigation Bar -->
     <nav class="view-tab-bar" role="tablist" aria-label="화면 전환">
       <button class="view-tab active" data-view="daily">일간</button>
-      <button class="view-tab" data-view="five">5일</button>
+      <button class="view-tab" data-view="three">3일</button>
       <button class="view-tab" data-view="monthly">월간</button>
       <button class="view-tab" data-view="yearly">연간</button>
       <button class="view-tab icon-tab" data-view="cycle" aria-label="주기 기록" title="주기 기록">
@@ -201,7 +201,7 @@
     <div class="drawer-section">
       <div class="drawer-label">보기 모드</div>
       <button class="drawer-item" data-action="view-daily">일간</button>
-      <button class="drawer-item" data-action="view-five">5일</button>
+      <button class="drawer-item" data-action="view-three">3일</button>
       <button class="drawer-item" data-action="view-monthly">월간</button>
       <button class="drawer-item" data-action="view-yearly">연간</button>
       <button class="drawer-item" data-action="view-cycle">Cycle</button>
@@ -622,6 +622,6 @@
     </div>
   </div>
 
-  <script src="./app.js"></script>
+  <script src="./app.js?v=13"></script>
 </body>
 </html>

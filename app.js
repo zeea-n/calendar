@@ -2962,6 +2962,14 @@
       }
     });
 
+    // 캐시에 남은 HTML도 현재 시간표의 일수와 화면 키를 사용한다.
+    document.querySelectorAll('.view-tab, .drawer-item[data-action^="view-"]').forEach(btn => {
+      if (!/^\d+일$/.test(btn.textContent.trim())) return;
+      if (btn.hasAttribute('data-view')) btn.dataset.view = 'three';
+      else btn.dataset.action = 'view-three';
+      btn.textContent = timelineViews.three + '일';
+    });
+
     // View Tab Bar
     document.querySelectorAll('.view-tab').forEach(tab => {
       tab.addEventListener('click', () => switchView(tab.dataset.view));
