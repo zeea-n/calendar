@@ -210,7 +210,7 @@
     padding-left: 6px;
   }
 
-  .daily-day-num {
+  .daily-day-num, .day-heading strong {
     font-size: 22px;
     font-weight: 400;
     letter-spacing: -0.8px;
@@ -218,7 +218,7 @@
     color: var(--text);
   }
 
-  .daily-weekday {
+  .daily-weekday, .day-heading {
     font-size: 13px;
     font-weight: 300;
     color: var(--text-muted);
@@ -436,7 +436,8 @@
   }
 
   .tl-event-time {
-    font-size: 9.5px;
+    --time-size: 9.5px;
+    font-size: var(--time-size);
     line-height: 1.15;
     color: var(--text-muted);
     white-space: nowrap;
@@ -2457,7 +2458,12 @@
     body:not(.preview-note10) .daily-day-num {
       font-size: 26px;
     }
-    body:not(.preview-note10) .daily-weekday {
+    body:not(.preview-note10) .day-heading strong {
+      font-size: 22px;
+      padding-bottom: 1px;
+    }
+    body:not(.preview-note10) .daily-weekday,
+    body:not(.preview-note10) .day-heading {
       font-size: 15px;
     }
     body:not(.preview-note10) .allday-event-bar {
@@ -2475,7 +2481,7 @@
       font-size: 11px;
     }
     body:not(.preview-note10) .tl-event-time {
-      font-size: 10.5px;
+      --time-size: 10.5px;
     }
     body:not(.preview-note10) .tl-task-title {
       font-size: 12.5px;
@@ -2663,19 +2669,22 @@
     padding: 0;
     position: relative;
   }
-  .multi-day .nav-chevron { position: absolute; top: 10px; z-index: 1; }
+  .multi-day .nav-chevron { position: absolute; top: 0; z-index: 1; }
   .multi-day #btnPrevDay { left: 0; }
   .multi-day #btnNextDay { right: 0; }
   #dayHeadings, .multi-day #dailyAllDayWrap {
     margin-right: var(--scrollbar, 0px);
   }
-  #dayHeadings { flex-shrink: 0; padding-block: 3px 5px; }
+  #dayHeadings { flex-shrink: 0; padding-block: 2px; }
   .day-heading {
+    display: flex;
+    flex-direction: row-reverse;
+    align-items: center;
+    justify-content: center;
+    gap: 3px;
     background: none;
     border: 0;
-    font: inherit;
-    font-size: 11px;
-    color: var(--text-muted);
+    font-family: inherit;
     cursor: pointer;
     border-radius: 6px;
     padding: 2px 0;
@@ -2684,23 +2693,26 @@
   .day-heading.sun { color: var(--sun); }
   .day-heading.sat { color: var(--sat); }
   .day-heading strong {
-    display: block;
-    width: fit-content;
-    min-width: 28px;
-    margin: 2px auto 0;
-    padding-inline: 4px;
+    display: grid;
+    place-items: center;
     font-size: 18px;
-    font-weight: 500;
-    line-height: 28px;
-    border-radius: 16px;
+    min-width: calc(1em + 8px);
+    height: calc(1em + 8px);
+    /* Balance the visible digits within the date circle. */
+    padding-inline: 1px 2px;
+    letter-spacing: normal;
+    white-space: nowrap;
+    color: inherit;
+    border-radius: 999px;
   }
   .day-heading[aria-current] strong { background: var(--accent); color: var(--bg); }
   .multi-day #dailyAllDayWrap {
     gap: 0;
     max-height: 24%;
     overflow-y: auto;
-    padding-bottom: 7px;
+    padding-bottom: 3px;
   }
+  .multi-day #dailyAllDayWrap:not(:has(> .day-all > *)) { display: none; }
   .day-all { display: flex; flex-direction: column; gap: 3px; padding-inline: 2px; }
   .day-all > * { flex-shrink: 0; }
   .day-all .allday-task-row { overflow: hidden; white-space: nowrap; }
@@ -2708,17 +2720,15 @@
   .multi-day .tl-event { container-type: inline-size; }
   @container (max-width: 145px) {
     #dailyView.multi-day .tl-event-time { font-size: 0; }
-    .multi-day .tl-event-time::before { content: attr(data-short); font-size: 10px; }
+    .multi-day .tl-event-time::before { content: attr(data-short); font-size: var(--time-size); }
   }
   @media (max-width: 640px) {
     .multi-day { --time-col-width: 33px; }
-    .multi-day .hour-label { padding-right: 4px; font-size: 10px; }
+    .multi-day .hour-label { padding-right: 4px; }
     .multi-day .nav-chevron { padding-inline: 2px; }
-    .multi-day .day-heading strong { font-size: 15px; }
     .multi-day .tl-event, .multi-day .tl-task, .multi-day .day-all > * {
       padding-inline: 2px;
       gap: 2px;
     }
     .multi-day .tl-task-memo-inline, .multi-day .tl-task-memo-icon { display: none; }
-    .multi-day .tl-event-title, .multi-day .tl-task-title { font-size: 12px; }
   }

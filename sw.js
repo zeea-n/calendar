@@ -1,7 +1,7 @@
-const CACHE_NAME = 'my-calendar-pwa-v13';
+const CACHE_NAME = 'my-calendar-pwa-v16';
 const APP_SHELL = [
   './index.html',
-  './styles.css?v=13',
+  './styles.css?v=16',
   './app.js?v=13',
   './manifest.json',
   './icons/icon-192.png',
