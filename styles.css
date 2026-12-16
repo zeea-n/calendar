@@ -1800,7 +1800,7 @@
     color: var(--danger);
   }
 
-  /* ==================== Bottom 4-View Tab Bar (슬림 높이) ==================== */
+  /* ==================== Bottom View Tab Bar (슬림 높이) ==================== */
   .view-tab-bar {
     display: grid;
     grid-template-columns: repeat(5, 1fr);
@@ -2644,7 +2644,7 @@
       right: max(24px, calc(50% - 680px));
     }
   }
-  /* 일간 / 5일 공통 시간축 */
+  /* 일간 / 3일 공통 시간축 */
   #dailyView { touch-action: pan-y pinch-zoom; }
   #timelineGrid, #dayHeadings, .multi-day #dailyAllDayWrap {
     display: grid;
@@ -2708,7 +2708,7 @@
   .multi-day .tl-event { container-type: inline-size; }
   @container (max-width: 145px) {
     #dailyView.multi-day .tl-event-time { font-size: 0; }
-    .multi-day .tl-event-time::before { content: attr(data-short); font-size: 9px; }
+    .multi-day .tl-event-time::before { content: attr(data-short); font-size: 10px; }
   }
   @media (max-width: 640px) {
     .multi-day { --time-col-width: 33px; }
@@ -2720,5 +2720,5 @@
       gap: 2px;
     }
     .multi-day .tl-task-memo-inline, .multi-day .tl-task-memo-icon { display: none; }
-    .multi-day .tl-event-title, .multi-day .tl-task-title { font-size: 11px; }
+    .multi-day .tl-event-title, .multi-day .tl-task-title { font-size: 12px; }
   }
